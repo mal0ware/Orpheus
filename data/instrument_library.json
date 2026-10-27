@@ -1,0 +1,2322 @@
+{
+  "schema_version": 1,
+  "description": "Public-domain sample instruments Orpheus can fetch when the owner says yes. Every file is pinned by size and git blob SHA-1 at a fixed commit (written by scripts/pin_instrument_library.py from GitHub's tree API).",
+  "pinned": "2026-10-27",
+  "instruments": [
+    {
+      "id": "glockenspiel",
+      "name": "Glockenspiel (VSCO 2 CE)",
+      "role": "mallets",
+      "tags": [
+        "glockenspiel",
+        "glock",
+        "orchestra bells",
+        "bells",
+        "mallet",
+        "sparkle",
+        "twinkle",
+        "bright",
+        "chromatic percussion"
+      ],
+      "similar_to": [
+        "celesta",
+        "music box",
+        "toy piano"
+      ],
+      "repo": "sgossner/VSCO-2-CE",
+      "commit": "6dd651d55dde97fd4028699be9d4481f26917891",
+      "sfz": "Glockenspiel.sfz",
+      "velocity": 100,
+      "one_shot": true,
+      "license": "CC0-1.0",
+      "license_note": "VSCO 2 Community Edition, Versilian Studios LLC: CC0 1.0 (LICENSE). Its Readme.txt asks, without requiring it, for credit to Versilian Studios / Sam Gossner and that the samples not be sold as they are.",
+      "zones": 6,
+      "notes_covered": [
+        67,
+        96
+      ],
+      "sfz_volume_db": {
+        "median": 8.0,
+        "spread": 0.0
+      },
+      "max_detune_cents": 0.0,
+      "size_bytes": 6385412,
+      "files": [
+        {
+          "path": "Glockenspiel.sfz",
+          "size": 790,
+          "git_sha1": "c9b7f41492d6df5bf0534e579b7a82891771f24a"
+        },
+        {
+          "path": "LICENSE",
+          "size": 6555,
+          "git_sha1": "670154e3538863b2d9891fd5483160fbdfc89164"
+        },
+        {
+          "path": "Readme.txt",
+          "size": 1883,
+          "git_sha1": "b7a1941bcb77561148bd6abea2dfceb6e2edf9c2"
+        },
+        {
+          "path": "Percussion/Glock/glock_medium_C5.wav",
+          "size": 1271310,
+          "git_sha1": "db079c70946137f543820b6a6ac023d0afaac47c"
+        },
+        {
+          "path": "Percussion/Glock/glock_medium_C6.wav",
+          "size": 1271310,
+          "git_sha1": "c02ff721d10eb3551372806653368f45ea5dc367"
+        },
+        {
+          "path": "Percussion/Glock/glock_medium_C7.wav",
+          "size": 492418,
+          "git_sha1": "a0f4aff9ef7d73e49a16f4054ead1369a78572b0"
+        },
+        {
+          "path": "Percussion/Glock/glock_medium_G4.wav",
+          "size": 1271310,
+          "git_sha1": "a7d9ca6c68e4c56327d83f0653ee3e16e4810265"
+        },
+        {
+          "path": "Percussion/Glock/glock_medium_G5.wav",
+          "size": 1226714,
+          "git_sha1": "dbaf80bc3975016095de3a611a202b581931311c"
+        },
+        {
+          "path": "Percussion/Glock/glock_medium_G6.wav",
+          "size": 843122,
+          "git_sha1": "e95738492bdc207b11ad32891a9a1ea090b6719e"
+        }
+      ]
+    },
+    {
+      "id": "vibraphone",
+      "name": "Vibraphone, soft mallets (VCSL)",
+      "role": "mallets",
+      "tags": [
+        "vibraphone",
+        "vibes",
+        "mallet",
+        "soft mallets",
+        "warm",
+        "jazz",
+        "dreamy",
+        "chromatic percussion"
+      ],
+      "similar_to": [
+        "celesta",
+        "electric piano",
+        "rhodes"
+      ],
+      "repo": "sgossner/VCSL",
+      "commit": "dfcf4a4918771eee884b96ad4493de82ef84daf6",
+      "sfz": "Idiophones/Struck Idiophones/Vibraphone - Soft Mallets.sfz",
+      "velocity": 100,
+      "one_shot": true,
+      "license": "CC0-1.0",
+      "license_note": "Versilian Community Sample Library, Versilian Studios LLC: CC0 1.0, as README.md states at this commit (the repo's master branch also carries the CC0 LICENSE file).",
+      "zones": 11,
+      "notes_covered": [
+        53,
+        89
+      ],
+      "sfz_volume_db": {
+        "median": 5.1,
+        "spread": 9.0
+      },
+      "max_detune_cents": 0.0,
+      "size_bytes": 24553606,
+      "files": [
+        {
+          "path": "Idiophones/Struck Idiophones/Vibraphone - Soft Mallets.sfz",
+          "size": 3494,
+          "git_sha1": "7256f7c7fed10809a15f80d75aa9af4266d8c213"
+        },
+        {
+          "path": "README.md",
+          "size": 4096,
+          "git_sha1": "d58dc042a4cea91124cbfb9a2e7631386555e82f"
+        },
+        {
+          "path": "Idiophones/Struck Idiophones/Vibraphone/Soft Mallets/Vibes_soft_A2_v2_rr1_Main.wav",
+          "size": 2420596,
+          "git_sha1": "2beb86397ab2fedb87a8428e5bc715deefa9ea38"
+        },
+        {
+          "path": "Idiophones/Struck Idiophones/Vibraphone/Soft Mallets/Vibes_soft_A4_v2_rr1_Main.wav",
+          "size": 2388580,
+          "git_sha1": "f49a1fadfdbc378aacbfbb2a57a6fb434dd90ede"
+        },
+        {
+          "path": "Idiophones/Struck Idiophones/Vibraphone/Soft Mallets/Vibes_soft_B3_v2_rr1_Main.wav",
+          "size": 2851524,
+          "git_sha1": "c2050a8979ad5673be81c0466833014736254977"
+        },
+        {
+          "path": "Idiophones/Struck Idiophones/Vibraphone/Soft Mallets/Vibes_soft_C3_v2_rr1_Main.wav",
+          "size": 2117636,
+          "git_sha1": "750bf1b714d4435a11fc4f53226c0fc27e251541"
+        },
+        {
+          "path": "Idiophones/Struck Idiophones/Vibraphone/Soft Mallets/Vibes_soft_C5_v2_rr1_Main.wav",
+          "size": 1161864,
+          "git_sha1": "7896c7155ca938445cf59e16c779c4504e911630"
+        },
+        {
+          "path": "Idiophones/Struck Idiophones/Vibraphone/Soft Mallets/Vibes_soft_D4_v2_rr1_Main.wav",
+          "size": 2625224,
+          "git_sha1": "88e93ea2798d9583c81a867a8a27c7559c873c35"
+        },
+        {
+          "path": "Idiophones/Struck Idiophones/Vibraphone/Soft Mallets/Vibes_soft_E3_v2_rr1_Main.wav",
+          "size": 2665284,
+          "git_sha1": "3e5d93391a1e94724a6e2e2cb2f75181ea78e2dc"
+        },
+        {
+          "path": "Idiophones/Struck Idiophones/Vibraphone/Soft Mallets/Vibes_soft_E5_v2_rr1_Main.wav",
+          "size": 1496764,
+          "git_sha1": "db7d41afbd1212d374ff9ae1050dae58fced279c"
+        },
+        {
+          "path": "Idiophones/Struck Idiophones/Vibraphone/Soft Mallets/Vibes_soft_F2_v2_rr1_Main.wav",
+          "size": 1569944,
+          "git_sha1": "bdf8117e17ce9f7e0d7878f2b99f1f3c6e846855"
+        },
+        {
+          "path": "Idiophones/Struck Idiophones/Vibraphone/Soft Mallets/Vibes_soft_F4_v2_rr1_Main.wav",
+          "size": 2027468,
+          "git_sha1": "ec0b4f8a15407cf79e943c7e895a0292947e7de1"
+        },
+        {
+          "path": "Idiophones/Struck Idiophones/Vibraphone/Soft Mallets/Vibes_soft_G3_v2_rr1_Main.wav",
+          "size": 3221132,
+          "git_sha1": "daeca7e9d2fa64996c0c59473786a9594235879a"
+        }
+      ]
+    },
+    {
+      "id": "tubular_bells",
+      "name": "Tubular Bells (FreePats, from VCSL, 2024-11-30)",
+      "role": "bells",
+      "tags": [
+        "tubular bells",
+        "chimes",
+        "orchestral chimes",
+        "bells",
+        "church bells",
+        "station bell",
+        "chromatic percussion"
+      ],
+      "similar_to": [
+        "bell",
+        "carillon"
+      ],
+      "repo": "freepats/tubular-bells1",
+      "commit": "7809b71545dab785a424280c67642a4b8c7b1cdd",
+      "sfz": "TubularBells 20241130.sfz",
+      "velocity": 100,
+      "one_shot": true,
+      "license": "CC0-1.0",
+      "license_note": "FreePats (freepats.zenvoid.org): CC0 1.0 public domain dedication.",
+      "zones": 10,
+      "notes_covered": [
+        57,
+        85
+      ],
+      "sfz_volume_db": {
+        "median": 0.0,
+        "spread": 0.0
+      },
+      "max_detune_cents": 0.0,
+      "size_bytes": 7445081,
+      "files": [
+        {
+          "path": "TubularBells 20241130.sfz",
+          "size": 1995,
+          "git_sha1": "4098322af0a892c434feb9c2b81d2de82be7fff9"
+        },
+        {
+          "path": "LICENSE.txt",
+          "size": 7048,
+          "git_sha1": "0e259d42c996742e9e3cba14c677129b2c1b6311"
+        },
+        {
+          "path": "README.txt",
+          "size": 492,
+          "git_sha1": "6d3bcb8fa48ec7a0e2ea2d567b1db85234157eb2"
+        },
+        {
+          "path": "samples/A#4_ff_01.flac",
+          "size": 759860,
+          "git_sha1": "432c89826acb46eb068bba77045b7bc0f90f4bcc"
+        },
+        {
+          "path": "samples/A#5.flac",
+          "size": 595317,
+          "git_sha1": "040bcb7b00758f6ebcb25b606469592f058738bf"
+        },
+        {
+          "path": "samples/C4_f_01.flac",
+          "size": 649528,
+          "git_sha1": "8960e9b5470852aed0290d10ad22c4016ae832cd"
+        },
+        {
+          "path": "samples/C5_ff_01.flac",
+          "size": 1055360,
+          "git_sha1": "09f206ee447d941ead536f76e3965b703338ded2"
+        },
+        {
+          "path": "samples/D4_ff_01.flac",
+          "size": 675860,
+          "git_sha1": "d4ee20f660a1d415e4e075f82b44689645902e20"
+        },
+        {
+          "path": "samples/D5_ff_01.flac",
+          "size": 843218,
+          "git_sha1": "66e795ec5b7555eb8685e9076b57b0deaa9349b1"
+        },
+        {
+          "path": "samples/E4_ff_01.flac",
+          "size": 718838,
+          "git_sha1": "8f11e1dce98c3bb7b0c05acbbabf2f4045ef98ad"
+        },
+        {
+          "path": "samples/E5_ff_01.flac",
+          "size": 750317,
+          "git_sha1": "64a945b9057549aaa9d5ef77c1e56f4ceb86e4c4"
+        },
+        {
+          "path": "samples/F#4_fff_01.flac",
+          "size": 732704,
+          "git_sha1": "8966f6da6d6b76609da61c20e56d81bc195bf302"
+        },
+        {
+          "path": "samples/G#4_ff_01.flac",
+          "size": 654544,
+          "git_sha1": "2b30998c8d80fbab9ec7a038f410ce3230662f05"
+        }
+      ]
+    },
+    {
+      "id": "wind_chimes",
+      "name": "Mark Tree wind chimes (VCSL)",
+      "role": "fx",
+      "tags": [
+        "wind chimes",
+        "mark tree",
+        "bar chimes",
+        "chimes",
+        "shimmer",
+        "sparkle",
+        "glissando",
+        "fairy dust",
+        "transition",
+        "magic"
+      ],
+      "similar_to": [
+        "bell tree"
+      ],
+      "repo": "sgossner/VCSL",
+      "commit": "dfcf4a4918771eee884b96ad4493de82ef84daf6",
+      "sfz": "Idiophones/Struck Idiophones/Mark Trees.sfz",
+      "velocity": 100,
+      "one_shot": true,
+      "license": "CC0-1.0",
+      "license_note": "Versilian Community Sample Library, Versilian Studios LLC: CC0 1.0, as README.md states at this commit (the repo's master branch also carries the CC0 LICENSE file).",
+      "notes": [
+        "Six gestures, not a scale: C4 up, C#4 down, D4 fast up, D#4 random, E4 slow up, F4 slow down."
+      ],
+      "zones": 6,
+      "notes_covered": [
+        60,
+        65
+      ],
+      "sfz_volume_db": {
+        "median": 15.0,
+        "spread": 0.0
+      },
+      "max_detune_cents": 0.0,
+      "size_bytes": 19732416,
+      "files": [
+        {
+          "path": "Idiophones/Struck Idiophones/Mark Trees.sfz",
+          "size": 854,
+          "git_sha1": "f49086664e479d65f44c49c7c0dd6a0a2e4a35a0"
+        },
+        {
+          "path": "README.md",
+          "size": 4096,
+          "git_sha1": "d58dc042a4cea91124cbfb9a2e7631386555e82f"
+        },
+        {
+          "path": "Idiophones/Struck Idiophones/Mark Trees/Legacy/windchimes_asc1.wav",
+          "size": 2054074,
+          "git_sha1": "533e1190e7c217b91a58cd0d88e1fc3ed91699c8"
+        },
+        {
+          "path": "Idiophones/Struck Idiophones/Mark Trees/Legacy/windchimes_desc1.wav",
+          "size": 2612842,
+          "git_sha1": "ea9425b0ef11467a5c148e2ead235a823b972bf8"
+        },
+        {
+          "path": "Idiophones/Struck Idiophones/Mark Trees/Legacy/windchimes_fastAsc1.wav",
+          "size": 3523444,
+          "git_sha1": "26a57beb9b7ae9450e93c4ab6e3a34055c1dffc9"
+        },
+        {
+          "path": "Idiophones/Struck Idiophones/Mark Trees/Legacy/windchimes_random.wav",
+          "size": 5726770,
+          "git_sha1": "397e824bb2662933e7d477b54332562b50ff6383"
+        },
+        {
+          "path": "Idiophones/Struck Idiophones/Mark Trees/Legacy/windchimes_slowAsc1.wav",
+          "size": 2969842,
+          "git_sha1": "aefe9f6b7fa1207b9cba5d893257754762818654"
+        },
+        {
+          "path": "Idiophones/Struck Idiophones/Mark Trees/Legacy/windchimes_slowDesc1.wav",
+          "size": 2840494,
+          "git_sha1": "c7571b32693b685762ee2d100eab0c5bfbf33552"
+        }
+      ]
+    },
+    {
+      "id": "kalimba",
+      "name": "Kalimba, Kenya (VCSL)",
+      "role": "plucked",
+      "tags": [
+        "kalimba",
+        "mbira",
+        "thumb piano",
+        "plucked",
+        "african",
+        "gentle"
+      ],
+      "similar_to": [
+        "music box",
+        "toy piano"
+      ],
+      "repo": "sgossner/VCSL",
+      "commit": "dfcf4a4918771eee884b96ad4493de82ef84daf6",
+      "sfz": "Idiophones/Plucked Idiophones/Kalimba, Kenya.sfz",
+      "velocity": 100,
+      "one_shot": true,
+      "license": "CC0-1.0",
+      "license_note": "Versilian Community Sample Library, Versilian Studios LLC: CC0 1.0, as README.md states at this commit (the repo's master branch also carries the CC0 LICENSE file).",
+      "zones": 11,
+      "notes_covered": [
+        59,
+        84
+      ],
+      "sfz_volume_db": {
+        "median": 4.8,
+        "spread": 13.8
+      },
+      "max_detune_cents": 44.0,
+      "size_bytes": 15269828,
+      "files": [
+        {
+          "path": "Idiophones/Plucked Idiophones/Kalimba, Kenya.sfz",
+          "size": 2352,
+          "git_sha1": "ba917d9d2e735a1b262519fa189949477a957387"
+        },
+        {
+          "path": "README.md",
+          "size": 4096,
+          "git_sha1": "d58dc042a4cea91124cbfb9a2e7631386555e82f"
+        },
+        {
+          "path": "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_A4_k1_vl3_rr2.wav",
+          "size": 949124,
+          "git_sha1": "640928dd87d9daef984fdd69ece3f5fe2dca10ec"
+        },
+        {
+          "path": "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_B2_k8_vl3_rr2.wav",
+          "size": 1093298,
+          "git_sha1": "2faf2d70de7bdd960af6d0fedc625df9684f8a38"
+        },
+        {
+          "path": "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_B3_k3_vl3_rr2.wav",
+          "size": 1301696,
+          "git_sha1": "7a0763fc7415233947d71e1d75e36d370306fb63"
+        },
+        {
+          "path": "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_B4_k15_vl3_rr2.wav",
+          "size": 946874,
+          "git_sha1": "2572a0c10a6bf57812bdb3dbdd934ac51265be6f"
+        },
+        {
+          "path": "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_C#3_k7_vl3_rr2.wav",
+          "size": 1319984,
+          "git_sha1": "d73617e0712c14bcd3e307b5c7031d56271478f7"
+        },
+        {
+          "path": "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_C#4_k2_vl3_rr2.wav",
+          "size": 1384778,
+          "git_sha1": "6ac4f7d017305fab7fea0533dd36dbafe69fb44b"
+        },
+        {
+          "path": "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_D#3_k6_vl3_rr2.wav",
+          "size": 2894390,
+          "git_sha1": "1eb51b1c74a059ee06bbdfefa12104b2ca340114"
+        },
+        {
+          "path": "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_D#4_k13_vl3_rr2.wav",
+          "size": 867080,
+          "git_sha1": "f355c45d9f9ac6f1b03ff2957b440646422e944b"
+        },
+        {
+          "path": "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_F#3_k10_vl3_rr2.wav",
+          "size": 1787858,
+          "git_sha1": "fe028b23548028949c8b4aeae82dd7e413cf5cbc"
+        },
+        {
+          "path": "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_F#4_k14_vl3_rr2.wav",
+          "size": 1187228,
+          "git_sha1": "29c460e3a0249dce32b0620ecafcc797bfa5e36a"
+        },
+        {
+          "path": "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_G#3_k4_vl3_rr2.wav",
+          "size": 1531070,
+          "git_sha1": "a17af43ffd96bf37ca7a57563b733c808136083c"
+        }
+      ]
+    },
+    {
+      "id": "harp",
+      "name": "Concert Harp (VSCO 2 CE)",
+      "role": "harp",
+      "tags": [
+        "harp",
+        "concert harp",
+        "pedal harp",
+        "plucked",
+        "orchestral",
+        "glissando",
+        "arpeggio"
+      ],
+      "similar_to": [
+        "lyre",
+        "zither"
+      ],
+      "repo": "sgossner/VSCO-2-CE",
+      "commit": "6dd651d55dde97fd4028699be9d4481f26917891",
+      "sfz": "Harp.sfz",
+      "velocity": 100,
+      "one_shot": true,
+      "license": "CC0-1.0",
+      "license_note": "VSCO 2 Community Edition, Versilian Studios LLC: CC0 1.0 (LICENSE). Its Readme.txt asks, without requiring it, for credit to Versilian Studios / Sam Gossner and that the samples not be sold as they are.",
+      "zones": 23,
+      "notes_covered": [
+        28,
+        101
+      ],
+      "sfz_volume_db": {
+        "median": 10.0,
+        "spread": 0.0
+      },
+      "max_detune_cents": 0.0,
+      "size_bytes": 35323405,
+      "files": [
+        {
+          "path": "Harp.sfz",
+          "size": 2475,
+          "git_sha1": "31ff8d88f5e13e930d22dc1c4c95b6cfc42268a8"
+        },
+        {
+          "path": "LICENSE",
+          "size": 6555,
+          "git_sha1": "670154e3538863b2d9891fd5483160fbdfc89164"
+        },
+        {
+          "path": "Readme.txt",
+          "size": 1883,
+          "git_sha1": "b7a1941bcb77561148bd6abea2dfceb6e2edf9c2"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_A2_mf.wav",
+          "size": 2007670,
+          "git_sha1": "265383d75cb23b2882ca297e6c50908e3ec8247a"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_A4_mf.wav",
+          "size": 2143618,
+          "git_sha1": "acbece38a84e886cb5516e0f29d6ff5d38900fe1"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_A6_mf.wav",
+          "size": 636870,
+          "git_sha1": "9fc9959804954e24e6837c426d702031fd2a3b7f"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_B1_mf.wav",
+          "size": 2284022,
+          "git_sha1": "bb26292fd8b4d4d7f95703c69667c8f2234eebc8"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_B3_mf.wav",
+          "size": 1981130,
+          "git_sha1": "8d06cd55bc871d19f25a2bb1b56c7a567aabbc6b"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_B5_mf.wav",
+          "size": 779058,
+          "git_sha1": "2d2689e8ca023cd685ed5a29161f3d641f109da9"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_B6_mf.wav",
+          "size": 483966,
+          "git_sha1": "d350ad472b663c9c239802f10228cd0073cf698d"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_C3_mf.wav",
+          "size": 1586172,
+          "git_sha1": "20e91e167e86132bb16601f682c90444779d8a23"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_C5_mf.wav",
+          "size": 1237142,
+          "git_sha1": "748b4b1366616972c2a22e81fc48a86178801c45"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_D2_mf.wav",
+          "size": 1741118,
+          "git_sha1": "2a9d5a18ceb32459a29995a4e68e06c8f78dff5d"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_D4_mf.wav",
+          "size": 1921690,
+          "git_sha1": "342eec5072e2c0a7fb7cb03b6f5b46d84ed6ac69"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_D6_mf.wav",
+          "size": 687750,
+          "git_sha1": "f66e88f651740695e4971c3197e6a1d61d6380c1"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_D7_f.wav",
+          "size": 396134,
+          "git_sha1": "096a6d12f2a4e01c952d85100d11030b8ab2fdf9"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_E1_f.wav",
+          "size": 4001190,
+          "git_sha1": "483714bd64ecf4947fe70d0ae0da6f2292c958f2"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_E3_mf.wav",
+          "size": 2461138,
+          "git_sha1": "5c6c7410ae0ff7800214931f9db9a7f52db5987e"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_E5_mf.wav",
+          "size": 1171586,
+          "git_sha1": "20675907d698db011d0c8bc72cf9af4e7a1ac971"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_F2_mf.wav",
+          "size": 3086590,
+          "git_sha1": "03c3ce65453dc79a0b36805126b57574ff7dc654"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_F4_mf.wav",
+          "size": 1913498,
+          "git_sha1": "a1966639b165b623ac533270d616814cbc5389ef"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_F6_mf.wav",
+          "size": 413126,
+          "git_sha1": "5d80932f790a28c088fab5dc2727c01ef2a130fc"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_F7_f.wav",
+          "size": 332482,
+          "git_sha1": "2451907b2acc4cdf9b371111c760abc9bb866926"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_G1_mp.wav",
+          "size": 1189890,
+          "git_sha1": "b7935d0f8828a40be189f960960d4cb8d3235328"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_G3_mf.wav",
+          "size": 1806874,
+          "git_sha1": "a2f7fcc2bce81d039d9c0c529a94159f589f36e1"
+        },
+        {
+          "path": "Strings/Harp/KSHarp_G5_mf.wav",
+          "size": 1049778,
+          "git_sha1": "8e3593345c95368ae9d74591c1046d21de6a8e60"
+        }
+      ]
+    },
+    {
+      "id": "marimba",
+      "name": "Marimba (VSCO 2 CE)",
+      "role": "mallets",
+      "tags": [
+        "marimba",
+        "mallet",
+        "wooden",
+        "warm",
+        "chromatic percussion"
+      ],
+      "similar_to": [
+        "balafon"
+      ],
+      "repo": "sgossner/VSCO-2-CE",
+      "commit": "6dd651d55dde97fd4028699be9d4481f26917891",
+      "sfz": "Marimba.sfz",
+      "velocity": 100,
+      "one_shot": true,
+      "license": "CC0-1.0",
+      "license_note": "VSCO 2 Community Edition, Versilian Studios LLC: CC0 1.0 (LICENSE). Its Readme.txt asks, without requiring it, for credit to Versilian Studios / Sam Gossner and that the samples not be sold as they are.",
+      "zones": 10,
+      "notes_covered": [
+        41,
+        96
+      ],
+      "sfz_volume_db": {
+        "median": 6.0,
+        "spread": 0.0
+      },
+      "max_detune_cents": 0.0,
+      "size_bytes": 11783874,
+      "files": [
+        {
+          "path": "Marimba.sfz",
+          "size": 1370,
+          "git_sha1": "814cac0141c965feaad2150b61165f78ae007b49"
+        },
+        {
+          "path": "LICENSE",
+          "size": 6555,
+          "git_sha1": "670154e3538863b2d9891fd5483160fbdfc89164"
+        },
+        {
+          "path": "Readme.txt",
+          "size": 1883,
+          "git_sha1": "b7a1941bcb77561148bd6abea2dfceb6e2edf9c2"
+        },
+        {
+          "path": "Percussion/Marimba/Marimba_hit_Outrigger_B2_loud_01.wav",
+          "size": 1585778,
+          "git_sha1": "e3b63f301191c679cea1eaa61a99d3baa9c3fbfe"
+        },
+        {
+          "path": "Percussion/Marimba/Marimba_hit_Outrigger_B4_loud_01.wav",
+          "size": 694454,
+          "git_sha1": "cf36d9cae6614613c17069accbaa46594846c113"
+        },
+        {
+          "path": "Percussion/Marimba/Marimba_hit_Outrigger_C2_loud_01.wav",
+          "size": 2236004,
+          "git_sha1": "155e036d3aa04fba9d3389e2cdf3accec9842e01"
+        },
+        {
+          "path": "Percussion/Marimba/Marimba_hit_Outrigger_C4_loud_01.wav",
+          "size": 1016564,
+          "git_sha1": "fe3ec22b99ed4afdd007d0107d925669e7e1d4c9"
+        },
+        {
+          "path": "Percussion/Marimba/Marimba_hit_Outrigger_C6_loud_01.wav",
+          "size": 472142,
+          "git_sha1": "aa3b9670477cf7d6825cb9e6e3c9446acffa95ee"
+        },
+        {
+          "path": "Percussion/Marimba/Marimba_hit_Outrigger_F1_loud_01.wav",
+          "size": 972392,
+          "git_sha1": "cc5b73c4c0b50ca64a0c484f17d37e825957de50"
+        },
+        {
+          "path": "Percussion/Marimba/Marimba_hit_Outrigger_F3_loud_01.wav",
+          "size": 1589876,
+          "git_sha1": "646d1490ead56eaf0db10c96ac352c80d3275736"
+        },
+        {
+          "path": "Percussion/Marimba/Marimba_hit_Outrigger_F5_loud_01.wav",
+          "size": 551306,
+          "git_sha1": "fadca10c6d332115fa9f586cc37245a008a8a859"
+        },
+        {
+          "path": "Percussion/Marimba/Marimba_hit_Outrigger_G2_loud_01.wav",
+          "size": 1855448,
+          "git_sha1": "b73a4b8febfdeb8e86ab13edabd1e663caebd378"
+        },
+        {
+          "path": "Percussion/Marimba/Marimba_hit_Outrigger_G4_loud_01.wav",
+          "size": 800102,
+          "git_sha1": "3c6ea81532f6924112581140e8f530e6cc45739d"
+        }
+      ]
+    },
+    {
+      "id": "xylophone",
+      "name": "Xylophone (VSCO 2 CE)",
+      "role": "mallets",
+      "tags": [
+        "xylophone",
+        "mallet",
+        "wooden",
+        "bright",
+        "playful",
+        "chromatic percussion"
+      ],
+      "similar_to": [
+        "toy piano"
+      ],
+      "repo": "sgossner/VSCO-2-CE",
+      "commit": "6dd651d55dde97fd4028699be9d4481f26917891",
+      "sfz": "Xylophone.sfz",
+      "velocity": 100,
+      "one_shot": true,
+      "license": "CC0-1.0",
+      "license_note": "VSCO 2 Community Edition, Versilian Studios LLC: CC0 1.0 (LICENSE). Its Readme.txt asks, without requiring it, for credit to Versilian Studios / Sam Gossner and that the samples not be sold as they are.",
+      "zones": 8,
+      "notes_covered": [
+        55,
+        96
+      ],
+      "sfz_volume_db": {
+        "median": 8.0,
+        "spread": 0.0
+      },
+      "max_detune_cents": 0.0,
+      "size_bytes": 4548533,
+      "files": [
+        {
+          "path": "Xylophone.sfz",
+          "size": 1065,
+          "git_sha1": "92305889ece1b63ff6683a6ae51001ed958b37ae"
+        },
+        {
+          "path": "LICENSE",
+          "size": 6555,
+          "git_sha1": "670154e3538863b2d9891fd5483160fbdfc89164"
+        },
+        {
+          "path": "Readme.txt",
+          "size": 1883,
+          "git_sha1": "b7a1941bcb77561148bd6abea2dfceb6e2edf9c2"
+        },
+        {
+          "path": "Percussion/Xylo/Xylo_Medium_C4_ff_01_far.wav",
+          "size": 897126,
+          "git_sha1": "af5c4ea6431fc38aa5049cd202dde9e58102e6b7"
+        },
+        {
+          "path": "Percussion/Xylo/Xylo_Medium_C5_ff_01_far.wav",
+          "size": 504372,
+          "git_sha1": "f8bd2232bc174009e2a4e1a531e879e8cbd74199"
+        },
+        {
+          "path": "Percussion/Xylo/Xylo_Medium_C6_ff_01_far.wav",
+          "size": 393930,
+          "git_sha1": "b947a33529eb125a762090fc368b1942a4e3aa72"
+        },
+        {
+          "path": "Percussion/Xylo/Xylo_Medium_C7_ff_01_far.wav",
+          "size": 306732,
+          "git_sha1": "d44013498ae967ea9998cb03bac8b59f461865ed"
+        },
+        {
+          "path": "Percussion/Xylo/Xylo_Medium_G3_ff_01_far.wav",
+          "size": 963174,
+          "git_sha1": "0ebb689b682277fdbcde0a3c76b9b1e197ef29fa"
+        },
+        {
+          "path": "Percussion/Xylo/Xylo_Medium_G4_ff_01_far.wav",
+          "size": 669186,
+          "git_sha1": "dd8e753fbd1a67efa83049e7b226ddabc5644720"
+        },
+        {
+          "path": "Percussion/Xylo/Xylo_Medium_G5_ff_01_far.wav",
+          "size": 432828,
+          "git_sha1": "7183664e7583871c9221e3b0c40a324a265706f7"
+        },
+        {
+          "path": "Percussion/Xylo/Xylo_Medium_G6_ff_01_far.wav",
+          "size": 371682,
+          "git_sha1": "911cb8efac1a84a05d071a04ff35d6b3b087e313"
+        }
+      ]
+    },
+    {
+      "id": "cello",
+      "name": "Solo Cello, sustain (Karoryfer x bigcat)",
+      "role": "cello",
+      "tags": [
+        "cello",
+        "solo cello",
+        "violoncello",
+        "bowed",
+        "arco",
+        "strings",
+        "solo strings",
+        "yearning",
+        "melancholy"
+      ],
+      "similar_to": [
+        "viola",
+        "string ensemble"
+      ],
+      "repo": "sfzinstruments/karoryfer-bigcat.cello",
+      "commit": "6fd75fbfc1dbb3109bf26220ba1adea46188a18b",
+      "sfz": "Programs/vc_arco_sus_map.sfz",
+      "velocity": 80,
+      "note_range": [
+        24,
+        83
+      ],
+      "key_shift": 12,
+      "one_shot": false,
+      "license": "CC0-1.0",
+      "license_note": "Karoryfer Lecolds and bigcat instruments, performed by Kamila Borowiak: CC0 1.0 (LICENSE); readme.txt: royalty-free, open source.",
+      "notes": [
+        "The plain sustain map, mezzo-forte layer, first round robin; the bank's legato, vibrato and marcato scripting needs sforzando and isn't used.",
+        "The SFZ maps its lowest sample (named C1) to MIDI 24, an octave below a cello's low C (MIDI 36), so Orpheus moves its zones up an octave. Check the first note by ear."
+      ],
+      "zones": 17,
+      "notes_covered": [
+        36,
+        89
+      ],
+      "sfz_volume_db": {
+        "median": 0.0,
+        "spread": 0.0
+      },
+      "max_detune_cents": 0.0,
+      "size_bytes": 10233110,
+      "files": [
+        {
+          "path": "Programs/vc_arco_sus_map.sfz",
+          "size": 16217,
+          "git_sha1": "34966d025a0c42ca9a1f2472044825f0a92c4999"
+        },
+        {
+          "path": "LICENSE",
+          "size": 7048,
+          "git_sha1": "0e259d42c996742e9e3cba14c677129b2c1b6311"
+        },
+        {
+          "path": "readme.txt",
+          "size": 2383,
+          "git_sha1": "a1ea7f02f52b9d657e4f6d7a03fd8f537c14926b"
+        },
+        {
+          "path": "Samples/sus/A1_mf_d.wav",
+          "size": 561076,
+          "git_sha1": "daf7871344c04d26eba77a27009ca98db42241be"
+        },
+        {
+          "path": "Samples/sus/A2_mf_d.wav",
+          "size": 580366,
+          "git_sha1": "f7f657fb913a162b4742a9ac1c6eb690865147d0"
+        },
+        {
+          "path": "Samples/sus/A3_mf_d.wav",
+          "size": 505566,
+          "git_sha1": "3a7ac8847855e6437ec5c210cdc0744f24534033"
+        },
+        {
+          "path": "Samples/sus/A4_mf_d.wav",
+          "size": 494866,
+          "git_sha1": "f35c754e60cb61936c990d1be00c023d0145cdb6"
+        },
+        {
+          "path": "Samples/sus/C1_mf_d.wav",
+          "size": 680834,
+          "git_sha1": "3a70e8c3612067ced81be1071a4b4b3b245aab2a"
+        },
+        {
+          "path": "Samples/sus/C2_mf_d.wav",
+          "size": 559230,
+          "git_sha1": "442eb327ca3962bb9591fe90dcfca487741c519b"
+        },
+        {
+          "path": "Samples/sus/C3_mf_d.wav",
+          "size": 596562,
+          "git_sha1": "f22a35e8636b57ca8ff09bb09af3f1deb4ca0ab9"
+        },
+        {
+          "path": "Samples/sus/C4_mf_d.wav",
+          "size": 572940,
+          "git_sha1": "dbbae2637c90d4efd2bc242c97463fb22e7a2905"
+        },
+        {
+          "path": "Samples/sus/C5_mf_d.wav",
+          "size": 874258,
+          "git_sha1": "a8a730047faae93102d98c30ce6f2684d99a8db8"
+        },
+        {
+          "path": "Samples/sus/Eb1_mf_d.wav",
+          "size": 660652,
+          "git_sha1": "4098b0ec04e44396cc3576b18b773ef599bce4f4"
+        },
+        {
+          "path": "Samples/sus/Eb2_mf_d.wav",
+          "size": 527266,
+          "git_sha1": "d5ff63ad642ec4847a42de45d5b1d8095d6a8268"
+        },
+        {
+          "path": "Samples/sus/Eb3_mf_d.wav",
+          "size": 577548,
+          "git_sha1": "1edc43a3cb97b375748b2c93ca88eaf59616a05b"
+        },
+        {
+          "path": "Samples/sus/Eb4_mf_d.wav",
+          "size": 527458,
+          "git_sha1": "51120be6e8380b7f7cc85cd6532858dde9996ade"
+        },
+        {
+          "path": "Samples/sus/Gb1_mf_d.wav",
+          "size": 693810,
+          "git_sha1": "0a3bf4f5ecac4e4202a5776b2f7ae713f8312320"
+        },
+        {
+          "path": "Samples/sus/Gb2_mf_d.wav",
+          "size": 556326,
+          "git_sha1": "35fbc6771ebef0706cce8c36424336e67b6583f6"
+        },
+        {
+          "path": "Samples/sus/Gb3_mf_d.wav",
+          "size": 621640,
+          "git_sha1": "6a84df82016042c1c045fed7629d2ebd2aba9a44"
+        },
+        {
+          "path": "Samples/sus/Gb4_mf_d.wav",
+          "size": 617064,
+          "git_sha1": "6dc6b1a89eb6d03328c2cf4a2c227914f360bdb8"
+        }
+      ]
+    },
+    {
+      "id": "solo_violin",
+      "name": "Solo Violin, vibrato (VSCO 2 CE)",
+      "role": "violin",
+      "tags": [
+        "violin",
+        "solo violin",
+        "fiddle",
+        "bowed",
+        "strings",
+        "solo strings",
+        "vibrato",
+        "yearning"
+      ],
+      "similar_to": [
+        "viola"
+      ],
+      "repo": "sgossner/VSCO-2-CE",
+      "commit": "6dd651d55dde97fd4028699be9d4481f26917891",
+      "sfz": "SViolinVib.sfz",
+      "velocity": 100,
+      "one_shot": false,
+      "license": "CC0-1.0",
+      "license_note": "VSCO 2 Community Edition, Versilian Studios LLC: CC0 1.0 (LICENSE). Its Readme.txt asks, without requiring it, for credit to Versilian Studios / Sam Gossner and that the samples not be sold as they are.",
+      "zones": 15,
+      "notes_covered": [
+        55,
+        96
+      ],
+      "sfz_volume_db": {
+        "median": 6.0,
+        "spread": 0.0
+      },
+      "max_detune_cents": 0.0,
+      "size_bytes": 35409686,
+      "files": [
+        {
+          "path": "SViolinVib.sfz",
+          "size": 3366,
+          "git_sha1": "62f7c4503996bd8b16c8268fdb8c4f0ced793660"
+        },
+        {
+          "path": "LICENSE",
+          "size": 6555,
+          "git_sha1": "670154e3538863b2d9891fd5483160fbdfc89164"
+        },
+        {
+          "path": "Readme.txt",
+          "size": 1883,
+          "git_sha1": "b7a1941bcb77561148bd6abea2dfceb6e2edf9c2"
+        },
+        {
+          "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A3_f.wav",
+          "size": 2864482,
+          "git_sha1": "82964f15bb0ca3d34dbdfdd43ad0148f9d8767af"
+        },
+        {
+          "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A4_f.wav",
+          "size": 2488526,
+          "git_sha1": "3155c72c1f9ea1518ddb6c1a20eb5c0a094bd537"
+        },
+        {
+          "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A5_f.wav",
+          "size": 1986834,
+          "git_sha1": "eebb9f220dc2a93557acc849d5dd3273b8f0ff8f"
+        },
+        {
+          "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A6_f.wav",
+          "size": 2052254,
+          "git_sha1": "c296065592b8adf9e12f51af9d003b7259ecc6e2"
+        },
+        {
+          "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C4_f.wav",
+          "size": 2334170,
+          "git_sha1": "8a700075b7ae2f19c1c56108738324dfba6959e8"
+        },
+        {
+          "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C5_f.wav",
+          "size": 2497990,
+          "git_sha1": "93e9a2cf8106acc5e49ba18dab112c947473917f"
+        },
+        {
+          "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C6_f.wav",
+          "size": 2162774,
+          "git_sha1": "89f48f37313800df4c5901dc76b49b1c5c69e396"
+        },
+        {
+          "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C7_f.wav",
+          "size": 2176486,
+          "git_sha1": "2348056e211ef9b6d309f3718d8e4e49471f65ce"
+        },
+        {
+          "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_E4_f.wav",
+          "size": 2416566,
+          "git_sha1": "6b1bcdf57513dd089a2172adc0ddbac4a335b3a0"
+        },
+        {
+          "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_E5_f.wav",
+          "size": 2365174,
+          "git_sha1": "269658d510e82345227ac10d22f928cfae428c99"
+        },
+        {
+          "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_E6_f.wav",
+          "size": 2363554,
+          "git_sha1": "26855bca28a7be29386cbd6db56d2ae6f7c3b66c"
+        },
+        {
+          "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G3_f.wav",
+          "size": 2936890,
+          "git_sha1": "a09b038528097878ad6b12d30da4ac1a227d5a98"
+        },
+        {
+          "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G4_f.wav",
+          "size": 2366050,
+          "git_sha1": "f9c1a5547a7e062eb34ee6bef09e559d3839f46e"
+        },
+        {
+          "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G5_f.wav",
+          "size": 2222106,
+          "git_sha1": "f8745db337ebf8e82d59f90cea7c0f060a3615ce"
+        },
+        {
+          "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G6_f.wav",
+          "size": 2164026,
+          "git_sha1": "9bd2b0d9d6e5505a0c0ce0722bd10db7913ee97d"
+        }
+      ]
+    },
+    {
+      "id": "violin_section",
+      "name": "Violin Section, sustain vibrato (VSCO 2 CE)",
+      "role": "strings",
+      "tags": [
+        "violins",
+        "violin section",
+        "string section",
+        "string ensemble",
+        "strings",
+        "orchestral strings",
+        "ensemble",
+        "bowed",
+        "sustain",
+        "pad",
+        "lush"
+      ],
+      "similar_to": [
+        "string pad",
+        "orchestra"
+      ],
+      "repo": "sgossner/VSCO-2-CE",
+      "commit": "6dd651d55dde97fd4028699be9d4481f26917891",
+      "sfz": "ViolinEnsSusVib.sfz",
+      "velocity": 100,
+      "one_shot": false,
+      "license": "CC0-1.0",
+      "license_note": "VSCO 2 Community Edition, Versilian Studios LLC: CC0 1.0 (LICENSE). Its Readme.txt asks, without requiring it, for credit to Versilian Studios / Sam Gossner and that the samples not be sold as they are.",
+      "zones": 11,
+      "notes_covered": [
+        55,
+        86
+      ],
+      "sfz_volume_db": {
+        "median": 7.0,
+        "spread": 0.0
+      },
+      "max_detune_cents": 0.0,
+      "size_bytes": 22917884,
+      "files": [
+        {
+          "path": "ViolinEnsSusVib.sfz",
+          "size": 2538,
+          "git_sha1": "07f05f5ad2cccb0d19b1902bc67ffa49cf15bc68"
+        },
+        {
+          "path": "LICENSE",
+          "size": 6555,
+          "git_sha1": "670154e3538863b2d9891fd5483160fbdfc89164"
+        },
+        {
+          "path": "Readme.txt",
+          "size": 1883,
+          "git_sha1": "b7a1941bcb77561148bd6abea2dfceb6e2edf9c2"
+        },
+        {
+          "path": "Strings/Violin Section/susVib/VlnEns_susVib_A2_v2.wav",
+          "size": 2231504,
+          "git_sha1": "5960b46c4678a146834594031d0bba1048855102"
+        },
+        {
+          "path": "Strings/Violin Section/susVib/VlnEns_susVib_A3_v2.wav",
+          "size": 1671704,
+          "git_sha1": "401653718e521b65712da594a53d22184f4a207a"
+        },
+        {
+          "path": "Strings/Violin Section/susVib/VlnEns_susVib_B2_v2.wav",
+          "size": 2373380,
+          "git_sha1": "4f54ea9180f4c11ec3d0e92f556003be59cb0f0c"
+        },
+        {
+          "path": "Strings/Violin Section/susVib/VlnEns_susVib_B4_v2.wav",
+          "size": 1923744,
+          "git_sha1": "598c11bd6fb25e33c599836428e03336ad5a5031"
+        },
+        {
+          "path": "Strings/Violin Section/susVib/VlnEns_susVib_C4_v2.wav",
+          "size": 2017512,
+          "git_sha1": "1c8e05059b270f870342a03e19b93882d6dd1e1b"
+        },
+        {
+          "path": "Strings/Violin Section/susVib/VlnEns_susVib_D3_v2.wav",
+          "size": 2457908,
+          "git_sha1": "31143ae1a31ddd57baa38b3e79a4415b108a0007"
+        },
+        {
+          "path": "Strings/Violin Section/susVib/VlnEns_susVib_D5_v2.wav",
+          "size": 1976276,
+          "git_sha1": "804a72a49c07eed754e377b354f8e54a4805476d"
+        },
+        {
+          "path": "Strings/Violin Section/susVib/VlnEns_susVib_E4_v2.wav",
+          "size": 1702620,
+          "git_sha1": "2c33cc296b9b3654fd08fc9e9887042eabee738d"
+        },
+        {
+          "path": "Strings/Violin Section/susVib/VlnEns_susVib_F#3_v2.wav",
+          "size": 1720800,
+          "git_sha1": "33a19df9d89a5dbb174b9f72e6ae79a07327b2b6"
+        },
+        {
+          "path": "Strings/Violin Section/susVib/VlnEns_susVib_G2_v2.wav",
+          "size": 2681324,
+          "git_sha1": "b7693eb5c9d104fc01e130ee2552dac546ee85f7"
+        },
+        {
+          "path": "Strings/Violin Section/susVib/VlnEns_susVib_G4_v2.wav",
+          "size": 2150136,
+          "git_sha1": "c36674326c6d0b6ae8bf5d20b52b6ddd005719bb"
+        }
+      ]
+    },
+    {
+      "id": "viola_section",
+      "name": "Viola Section, sustain vibrato (VSCO 2 CE)",
+      "role": "strings_mid",
+      "tags": [
+        "violas",
+        "viola section",
+        "string section",
+        "string ensemble",
+        "strings",
+        "orchestral strings",
+        "ensemble",
+        "bowed",
+        "sustain",
+        "pad"
+      ],
+      "similar_to": [
+        "string pad",
+        "orchestra"
+      ],
+      "repo": "sgossner/VSCO-2-CE",
+      "commit": "6dd651d55dde97fd4028699be9d4481f26917891",
+      "sfz": "ViolaEnsSusVib.sfz",
+      "velocity": 100,
+      "one_shot": false,
+      "license": "CC0-1.0",
+      "license_note": "VSCO 2 Community Edition, Versilian Studios LLC: CC0 1.0 (LICENSE). Its Readme.txt asks, without requiring it, for credit to Versilian Studios / Sam Gossner and that the samples not be sold as they are.",
+      "zones": 13,
+      "notes_covered": [
+        48,
+        86
+      ],
+      "sfz_volume_db": {
+        "median": 7.0,
+        "spread": 0.0
+      },
+      "max_detune_cents": 0.0,
+      "size_bytes": 40392487,
+      "files": [
+        {
+          "path": "ViolaEnsSusVib.sfz",
+          "size": 3063,
+          "git_sha1": "7e0e643701a26acf5676dd6c1327ee436ab43c97"
+        },
+        {
+          "path": "LICENSE",
+          "size": 6555,
+          "git_sha1": "670154e3538863b2d9891fd5483160fbdfc89164"
+        },
+        {
+          "path": "Readme.txt",
+          "size": 1883,
+          "git_sha1": "b7a1941bcb77561148bd6abea2dfceb6e2edf9c2"
+        },
+        {
+          "path": "Strings/Viola Section/susvib/ViolaEns_susvib_A3_v2_1.wav",
+          "size": 2861282,
+          "git_sha1": "b479361fe3bed076db011092b8d48bca54daf83f"
+        },
+        {
+          "path": "Strings/Viola Section/susvib/ViolaEns_susvib_B2_v2_1.wav",
+          "size": 3268364,
+          "git_sha1": "0f7bee6ccadc6e25a101cbd7be1c27ac6e896ea4"
+        },
+        {
+          "path": "Strings/Viola Section/susvib/ViolaEns_susvib_B4_v2_1.wav",
+          "size": 2893766,
+          "git_sha1": "818ac60340e41f1287024c738d43c5bf3cf7dc9d"
+        },
+        {
+          "path": "Strings/Viola Section/susvib/ViolaEns_susvib_C2_v2_1.wav",
+          "size": 3318188,
+          "git_sha1": "7851268d881b226650cba4ef1d4e9578ae212099"
+        },
+        {
+          "path": "Strings/Viola Section/susvib/ViolaEns_susvib_C4_v2_1.wav",
+          "size": 2954936,
+          "git_sha1": "4561f010d9b6de44b121246731042d1879d38ab7"
+        },
+        {
+          "path": "Strings/Viola Section/susvib/ViolaEns_susvib_D2_v2_1.wav",
+          "size": 3049772,
+          "git_sha1": "bf8a94de83b7d96375bef7c94e07d616f43f9c14"
+        },
+        {
+          "path": "Strings/Viola Section/susvib/ViolaEns_susvib_D3_v2_1.wav",
+          "size": 3596756,
+          "git_sha1": "2f6d74aa54f4f23889de311ff85d9f704fb600b9"
+        },
+        {
+          "path": "Strings/Viola Section/susvib/ViolaEns_susvib_D5_v2_1.wav",
+          "size": 2638244,
+          "git_sha1": "05a181827b7f6b3f339a92fa8eaf648f352651a5"
+        },
+        {
+          "path": "Strings/Viola Section/susvib/ViolaEns_susvib_E2_v2_1.wav",
+          "size": 3027656,
+          "git_sha1": "764698fba8db1da82ecc6b5ec54fe61c0036e4f2"
+        },
+        {
+          "path": "Strings/Viola Section/susvib/ViolaEns_susvib_E4_v2_1.wav",
+          "size": 2559086,
+          "git_sha1": "c0e669461ba50854dd80e68767604a6f57471cc2"
+        },
+        {
+          "path": "Strings/Viola Section/susvib/ViolaEns_susvib_F3_v2_1.wav",
+          "size": 3471944,
+          "git_sha1": "e6b387021b4b98c926d737b2d451037aad087d0e"
+        },
+        {
+          "path": "Strings/Viola Section/susvib/ViolaEns_susvib_G2_v2_1.wav",
+          "size": 3637364,
+          "git_sha1": "e8b4cc651229723bc4dcb781d715d6b995b5589d"
+        },
+        {
+          "path": "Strings/Viola Section/susvib/ViolaEns_susvib_G4_v2_1.wav",
+          "size": 3103628,
+          "git_sha1": "54255fd83b3bf242022e61ff6d9fe518401dc537"
+        }
+      ]
+    },
+    {
+      "id": "cello_section",
+      "name": "Cello Section, sustain vibrato (VSCO 2 CE)",
+      "role": "strings_low",
+      "tags": [
+        "cellos",
+        "cello section",
+        "string section",
+        "string ensemble",
+        "strings",
+        "orchestral strings",
+        "ensemble",
+        "bowed",
+        "sustain",
+        "low strings",
+        "warm"
+      ],
+      "similar_to": [
+        "string pad",
+        "orchestra",
+        "cello"
+      ],
+      "repo": "sgossner/VSCO-2-CE",
+      "commit": "6dd651d55dde97fd4028699be9d4481f26917891",
+      "sfz": "CelloEnsSusVib.sfz",
+      "velocity": 100,
+      "one_shot": false,
+      "license": "CC0-1.0",
+      "license_note": "VSCO 2 Community Edition, Versilian Studios LLC: CC0 1.0 (LICENSE). Its Readme.txt asks, without requiring it, for credit to Versilian Studios / Sam Gossner and that the samples not be sold as they are.",
+      "zones": 13,
+      "notes_covered": [
+        36,
+        77
+      ],
+      "sfz_volume_db": {
+        "median": 4.0,
+        "spread": 1.0
+      },
+      "max_detune_cents": 0.0,
+      "size_bytes": 40634013,
+      "files": [
+        {
+          "path": "CelloEnsSusVib.sfz",
+          "size": 2933,
+          "git_sha1": "9b34afd020314d1bfa01d5578c9b30aae9cdc603"
+        },
+        {
+          "path": "LICENSE",
+          "size": 6555,
+          "git_sha1": "670154e3538863b2d9891fd5483160fbdfc89164"
+        },
+        {
+          "path": "Readme.txt",
+          "size": 1883,
+          "git_sha1": "b7a1941bcb77561148bd6abea2dfceb6e2edf9c2"
+        },
+        {
+          "path": "Strings/Cello Section/susvib/susvib_A2_v3_1.wav",
+          "size": 3082676,
+          "git_sha1": "ad696c6ad3cbacb37b6d9cf4f26da4a54521e7ce"
+        },
+        {
+          "path": "Strings/Cello Section/susvib/susvib_B1_v3_1.wav",
+          "size": 3372962,
+          "git_sha1": "56c81412c60a2b04b8556dfa26a7e0127357c5cb"
+        },
+        {
+          "path": "Strings/Cello Section/susvib/susvib_B3_v3_1.wav",
+          "size": 2865086,
+          "git_sha1": "3b1685e657db57bd71c979da8c2d9d35d2d0d197"
+        },
+        {
+          "path": "Strings/Cello Section/susvib/susvib_C1_v3_1.wav",
+          "size": 3335948,
+          "git_sha1": "d3820a6d57daf9a202a000bff0fa082a3f77acf6"
+        },
+        {
+          "path": "Strings/Cello Section/susvib/susvib_C3_v3_1.wav",
+          "size": 3019394,
+          "git_sha1": "a192845091cb8e669c72d3ff4a88eb1c5968e626"
+        },
+        {
+          "path": "Strings/Cello Section/susvib/susvib_D2_v3_1.wav",
+          "size": 3291368,
+          "git_sha1": "fdb46242bb68876ad275b9b8ed10c4b8508b9292"
+        },
+        {
+          "path": "Strings/Cello Section/susvib/susvib_D4_v3_1.wav",
+          "size": 2801210,
+          "git_sha1": "9189549dab9d3e0928fc7e42f94c04d66d28c52b"
+        },
+        {
+          "path": "Strings/Cello Section/susvib/susvib_E1_v3_1.wav",
+          "size": 3080426,
+          "git_sha1": "666f0d1ba1a76133c12c9859222c1c7094b613cf"
+        },
+        {
+          "path": "Strings/Cello Section/susvib/susvib_E3_v3_1.wav",
+          "size": 3278270,
+          "git_sha1": "7711cb67795d692b0d732eb8fd234c41d5980f42"
+        },
+        {
+          "path": "Strings/Cello Section/susvib/susvib_F2_v3_1.wav",
+          "size": 3062696,
+          "git_sha1": "a384e84a342ab9be12ca55b92c845a3c351b75bf"
+        },
+        {
+          "path": "Strings/Cello Section/susvib/susvib_F4_v3_1.wav",
+          "size": 2726342,
+          "git_sha1": "074f12a91124e13ea0e4fb34d9ecbe7279ec0806"
+        },
+        {
+          "path": "Strings/Cello Section/susvib/susvib_G1_v3_1.wav",
+          "size": 3370496,
+          "git_sha1": "35971538059e18b8f38cdc556630967777a0a0d5"
+        },
+        {
+          "path": "Strings/Cello Section/susvib/susvib_G3_v3_1.wav",
+          "size": 3335768,
+          "git_sha1": "732d0c80596fdfc593f55b5a24f65c07cd3191cd"
+        }
+      ]
+    },
+    {
+      "id": "soft_upright_piano",
+      "name": "Upright Piano KW, soft layer (FreePats, 2022-02-21)",
+      "role": "soft_keys",
+      "tags": [
+        "piano",
+        "soft piano",
+        "upright piano",
+        "quiet piano",
+        "intimate",
+        "gentle",
+        "acoustic piano"
+      ],
+      "similar_to": [
+        "felt piano",
+        "una corda",
+        "muted piano"
+      ],
+      "repo": "freepats/upright-piano-KW",
+      "commit": "570f6c60ed2eff67accad3b85d5b452e57a3ad28",
+      "sfz": "UprightPianoKW-20220221.sfz",
+      "velocity": 40,
+      "one_shot": false,
+      "license": "CC0-1.0",
+      "license_note": "FreePats (freepats.zenvoid.org): CC0 1.0 public domain dedication.",
+      "notes": [
+        "The soft velocity layer of the sound pack's upright: a softer, darker tone. Not a felt piano; no CC0 felt piano was found."
+      ],
+      "zones": 30,
+      "notes_covered": [
+        21,
+        108
+      ],
+      "sfz_volume_db": {
+        "median": 0.0,
+        "spread": 0.0
+      },
+      "max_detune_cents": 0.0,
+      "size_bytes": 16562212,
+      "files": [
+        {
+          "path": "UprightPianoKW-20220221.sfz",
+          "size": 6554,
+          "git_sha1": "e28831bbe313f4e337ae6d655d804e41de231be3"
+        },
+        {
+          "path": "LICENSE",
+          "size": 7048,
+          "git_sha1": "0e259d42c996742e9e3cba14c677129b2c1b6311"
+        },
+        {
+          "path": "README.md",
+          "size": 881,
+          "git_sha1": "a9be801e3ec25c1270a37ddcc21f972e384a952c"
+        },
+        {
+          "path": "samples/A0vL.flac",
+          "size": 778693,
+          "git_sha1": "9d02d782cabd2078ee9d78a878ebb0011ee60d03"
+        },
+        {
+          "path": "samples/A1vL.flac",
+          "size": 1339616,
+          "git_sha1": "383bd2cbafdf849d0a63f22fadd35e45e0db15b7"
+        },
+        {
+          "path": "samples/A2vL.flac",
+          "size": 867124,
+          "git_sha1": "054358547ab759382bef1d321559031d8739b954"
+        },
+        {
+          "path": "samples/A3vL.flac",
+          "size": 550534,
+          "git_sha1": "955b1efe7cd542347c6dd159ce4c6a8dd091ec7a"
+        },
+        {
+          "path": "samples/A4vL.flac",
+          "size": 212789,
+          "git_sha1": "f964bb3f0582b0667e0e7e1b11b1300adc109930"
+        },
+        {
+          "path": "samples/A5vL.flac",
+          "size": 159430,
+          "git_sha1": "be21f0fee7a653921bb4470f8ee54ed11cd398be"
+        },
+        {
+          "path": "samples/A6vL.flac",
+          "size": 98488,
+          "git_sha1": "0f8826a6555c893e54b1f81ec7bee96921f829f4"
+        },
+        {
+          "path": "samples/A7vL.flac",
+          "size": 87673,
+          "git_sha1": "a1d84c12af61033ffe66386387e7704fa944c2b2"
+        },
+        {
+          "path": "samples/C1vL.flac",
+          "size": 1064154,
+          "git_sha1": "e86b36cad97e6647d800268edc6a6336a600228d"
+        },
+        {
+          "path": "samples/C2vL.flac",
+          "size": 1254880,
+          "git_sha1": "8ec3ea6e5314a73af46eb657941f0f1bf68e61e3"
+        },
+        {
+          "path": "samples/C3vL.flac",
+          "size": 522364,
+          "git_sha1": "0980d61ce57e1a2d2fb002e5a86d4a953f7d5da6"
+        },
+        {
+          "path": "samples/C4vL.flac",
+          "size": 892521,
+          "git_sha1": "a96cb6aed312706f66a2453d56730a5c20559e50"
+        },
+        {
+          "path": "samples/C5vL.flac",
+          "size": 512080,
+          "git_sha1": "bcf605b14f39babde3f9f67db1e49fa172c796f7"
+        },
+        {
+          "path": "samples/C6vL.flac",
+          "size": 230370,
+          "git_sha1": "e64089024c5cec961e7723fef4a0d509aee9ac6a"
+        },
+        {
+          "path": "samples/C7vL.flac",
+          "size": 78902,
+          "git_sha1": "39ca841def9324a17063b77fa788f25f824a6162"
+        },
+        {
+          "path": "samples/C8vL.flac",
+          "size": 55150,
+          "git_sha1": "653d4d2df2eda42922d7a2ab3b7ec608ff77d704"
+        },
+        {
+          "path": "samples/D#1vL.flac",
+          "size": 1325825,
+          "git_sha1": "f8a6424c7231a93e04dc5cf7f4fe4c65119f103b"
+        },
+        {
+          "path": "samples/D#2vL.flac",
+          "size": 1468138,
+          "git_sha1": "def0b79126d8407f362f150b6db89ba8e9a79bd6"
+        },
+        {
+          "path": "samples/D#3vL.flac",
+          "size": 633895,
+          "git_sha1": "63325d7861e634d86391b23a75fee68dea79f4ff"
+        },
+        {
+          "path": "samples/D#4vL.flac",
+          "size": 411928,
+          "git_sha1": "6903ae6cd005927cf2efb90b5c1826ec53d7a33a"
+        },
+        {
+          "path": "samples/D#5vL.flac",
+          "size": 220701,
+          "git_sha1": "9b218856094debc6d63ead95495cadc54e58834c"
+        },
+        {
+          "path": "samples/D#6vL.flac",
+          "size": 128601,
+          "git_sha1": "07ef0c3afcb1f24671017fbe46bccc9701f46f5c"
+        },
+        {
+          "path": "samples/D#7vL.flac",
+          "size": 93830,
+          "git_sha1": "c4d47b0ed08089ee6818c3b4cccc4428bbe739b6"
+        },
+        {
+          "path": "samples/F#1vL.flac",
+          "size": 1141460,
+          "git_sha1": "4da01702ecc407a095f0f6a8cf9e092596fe2319"
+        },
+        {
+          "path": "samples/F#2vL.flac",
+          "size": 1031246,
+          "git_sha1": "1a3d6cd4863f1a770cfcb94eebab89a142ba5602"
+        },
+        {
+          "path": "samples/F#3vL.flac",
+          "size": 489417,
+          "git_sha1": "032f273a00e8216361c1e134f5d464b3ffdbbd11"
+        },
+        {
+          "path": "samples/F#4vL.flac",
+          "size": 503240,
+          "git_sha1": "7a20f6e1f7790cd4d5cac624351df6e54c3a1966"
+        },
+        {
+          "path": "samples/F#5vL.flac",
+          "size": 189398,
+          "git_sha1": "f5c53ab1aeff4da01e255f52eadc546ae556ce55"
+        },
+        {
+          "path": "samples/F#6vL.flac",
+          "size": 125897,
+          "git_sha1": "2b4702eeb5e13bf5659c2c6bd0391cb9a2f4aa1f"
+        },
+        {
+          "path": "samples/F#7vL.flac",
+          "size": 79385,
+          "git_sha1": "3cc0a8a39ecf5d932794255faf3cb756e93cd892"
+        }
+      ]
+    },
+    {
+      "id": "old_piano",
+      "name": "Old Piano FB, honky-tonk (FreePats, 2020-04-01)",
+      "role": "keys_character",
+      "tags": [
+        "old piano",
+        "honky-tonk",
+        "honky tonk",
+        "player piano",
+        "vintage piano",
+        "saloon",
+        "station piano",
+        "public piano",
+        "piano"
+      ],
+      "similar_to": [
+        "detuned piano",
+        "tack piano",
+        "out of tune piano"
+      ],
+      "repo": "freepats/old-piano-FB",
+      "commit": "9707673c65d8a52d7b374af807384005564a89f2",
+      "sfz": "PianoFB 20200401.sfz",
+      "velocity": 100,
+      "one_shot": false,
+      "license": "CC0-1.0",
+      "license_note": "FreePats (freepats.zenvoid.org): CC0 1.0 public domain dedication.",
+      "zones": 78,
+      "notes_covered": [
+        19,
+        108
+      ],
+      "sfz_volume_db": {
+        "median": 0.0,
+        "spread": 0.0
+      },
+      "max_detune_cents": 0.0,
+      "size_bytes": 34553771,
+      "files": [
+        {
+          "path": "PianoFB 20200401.sfz",
+          "size": 3809,
+          "git_sha1": "48c7b1ed1f9adc1107dd48d771537ed1b9dd24d9"
+        },
+        {
+          "path": "LICENSE.txt",
+          "size": 7048,
+          "git_sha1": "0e259d42c996742e9e3cba14c677129b2c1b6311"
+        },
+        {
+          "path": "README.txt",
+          "size": 731,
+          "git_sha1": "2e20579df6f8616f531f6230207d9d9e87a817da"
+        },
+        {
+          "path": "samples/A#0.flac",
+          "size": 854883,
+          "git_sha1": "3b14933aa82a84210496971b81c5ba8422dcfffa"
+        },
+        {
+          "path": "samples/A#2.flac",
+          "size": 521326,
+          "git_sha1": "3cf368d7f0b8352db1b274e224fdb030e11fbc8a"
+        },
+        {
+          "path": "samples/A#3.flac",
+          "size": 469079,
+          "git_sha1": "d3ab2117a5610e8f7c2d3165e3b31564447d60d4"
+        },
+        {
+          "path": "samples/A#5.flac",
+          "size": 229023,
+          "git_sha1": "215f334c4fd38839d9a02bcba7d56d8c3839d4fb"
+        },
+        {
+          "path": "samples/A#6.flac",
+          "size": 118949,
+          "git_sha1": "0af283134b35cbcf82ab0f0f8285e15a5b7718ad"
+        },
+        {
+          "path": "samples/A#7.flac",
+          "size": 101347,
+          "git_sha1": "b87a45bb4bf13dfdedb4a957339671570f5224aa"
+        },
+        {
+          "path": "samples/A0.flac",
+          "size": 783622,
+          "git_sha1": "c1a60c0d3ec534e7e36e1ed19ba576115f417f6a"
+        },
+        {
+          "path": "samples/A1.flac",
+          "size": 986857,
+          "git_sha1": "5a6790589f8435d4a18766369fe7d9880c31472d"
+        },
+        {
+          "path": "samples/A2.flac",
+          "size": 541752,
+          "git_sha1": "f7345f911c6714745c353734ab8c2e970a4d8d9a"
+        },
+        {
+          "path": "samples/A3.flac",
+          "size": 409581,
+          "git_sha1": "aeb066479f32c43f76c7e42fa211d221710902ad"
+        },
+        {
+          "path": "samples/A4.flac",
+          "size": 311514,
+          "git_sha1": "ab8da8b7753305017bda3ec8694d8436a6d1999c"
+        },
+        {
+          "path": "samples/A5.flac",
+          "size": 214455,
+          "git_sha1": "5b05e9b8077e8b28b05d88e707148a9b35d28b54"
+        },
+        {
+          "path": "samples/A6.flac",
+          "size": 137530,
+          "git_sha1": "b8c503ca4abf5c08d22deea578e7c290fb8bc8f1"
+        },
+        {
+          "path": "samples/A7.flac",
+          "size": 83463,
+          "git_sha1": "c52fa67556ab75212531cfb2ecbb488323196dee"
+        },
+        {
+          "path": "samples/B0.flac",
+          "size": 729666,
+          "git_sha1": "92be5eec674a7757f4d37ebda419354a4678626c"
+        },
+        {
+          "path": "samples/B2.flac",
+          "size": 488722,
+          "git_sha1": "047188001ca007a43496b2e6edd95d2830df4586"
+        },
+        {
+          "path": "samples/B3.flac",
+          "size": 544221,
+          "git_sha1": "f3acfa32ebb6c553b38df4afcee0cde14791b84f"
+        },
+        {
+          "path": "samples/B4.flac",
+          "size": 407458,
+          "git_sha1": "e5732283cd975c89f850ebf5c714003247dc2832"
+        },
+        {
+          "path": "samples/B5.flac",
+          "size": 218439,
+          "git_sha1": "ff248e11183cde7b7798cf973258d3627af2743a"
+        },
+        {
+          "path": "samples/B6.flac",
+          "size": 119021,
+          "git_sha1": "e87050eeb46450038016a1142bee078f7e49dd82"
+        },
+        {
+          "path": "samples/B7.flac",
+          "size": 93519,
+          "git_sha1": "85f6a6ecba86c6ac26445caf93ea4d413b47c1c6"
+        },
+        {
+          "path": "samples/C#2.flac",
+          "size": 944664,
+          "git_sha1": "ec6b5187a5b4caffadc065f0bf1fef8a91755cdd"
+        },
+        {
+          "path": "samples/C#3.flac",
+          "size": 546508,
+          "git_sha1": "91de00f2a18226ab462a70a287ce4b68e15dd87c"
+        },
+        {
+          "path": "samples/C#4.flac",
+          "size": 413645,
+          "git_sha1": "824adacd9d627a822f4c2b11b7e1d355cf44c319"
+        },
+        {
+          "path": "samples/C#5.flac",
+          "size": 290831,
+          "git_sha1": "de2a873fa2e5edeb2e8c9b1d89c2dda20499a4af"
+        },
+        {
+          "path": "samples/C#6.flac",
+          "size": 222544,
+          "git_sha1": "d0bc766819d1e3b0ee4e7daa496390b4aac491ac"
+        },
+        {
+          "path": "samples/C#7.flac",
+          "size": 94049,
+          "git_sha1": "1e3c8693d04b86ced733982f6c0d87d77fbb3d4f"
+        },
+        {
+          "path": "samples/C1.flac",
+          "size": 1010392,
+          "git_sha1": "8dc30b9e0a8c71dee38ea7ee7cde74f37eb14fb4"
+        },
+        {
+          "path": "samples/C2.flac",
+          "size": 997482,
+          "git_sha1": "31a03477ff6a4455064956ceb5fe7dec9f55d61c"
+        },
+        {
+          "path": "samples/C3.flac",
+          "size": 467157,
+          "git_sha1": "0983e4f184efb1a34fb5558869736fcaa32fc005"
+        },
+        {
+          "path": "samples/C4.flac",
+          "size": 473828,
+          "git_sha1": "4feca65a28d26b0148520de09bde86f19f1b2cda"
+        },
+        {
+          "path": "samples/C5.flac",
+          "size": 330320,
+          "git_sha1": "2bc3ef1f1eb21bcd275bc3b79ccd95d51a6a1176"
+        },
+        {
+          "path": "samples/C6.flac",
+          "size": 205768,
+          "git_sha1": "c5c64c6ca225d3064ffaef208aeeec514785519d"
+        },
+        {
+          "path": "samples/C7.flac",
+          "size": 130242,
+          "git_sha1": "d161b1d50e6506f5be42db868d815efaed9c9372"
+        },
+        {
+          "path": "samples/D#1.flac",
+          "size": 716675,
+          "git_sha1": "03568bacb7410fbd7067ec76ae7a146c0c5048bc"
+        },
+        {
+          "path": "samples/D#2.flac",
+          "size": 842792,
+          "git_sha1": "a51c91b07439fcf9f87f5b707180db8d4760dd57"
+        },
+        {
+          "path": "samples/D#4.flac",
+          "size": 396019,
+          "git_sha1": "30571b3ccc57bf803f9220bec7626cf307772248"
+        },
+        {
+          "path": "samples/D#5.flac",
+          "size": 284198,
+          "git_sha1": "239d9fa5e523f9fe4730fba2797a4aea83303e85"
+        },
+        {
+          "path": "samples/D#6.flac",
+          "size": 273022,
+          "git_sha1": "993430fece136823e87440c5601f62ab945d5cac"
+        },
+        {
+          "path": "samples/D#7.flac",
+          "size": 124087,
+          "git_sha1": "a629bf0659703380bfb8d443ed71379607adf08a"
+        },
+        {
+          "path": "samples/D2.flac",
+          "size": 706967,
+          "git_sha1": "528cc734707206a1966fbca7adb63330cc99e8d1"
+        },
+        {
+          "path": "samples/D3.flac",
+          "size": 419933,
+          "git_sha1": "8d52e9394a00f8ee52a17210228772cecf5e69f3"
+        },
+        {
+          "path": "samples/D4.flac",
+          "size": 501421,
+          "git_sha1": "e7a584f47ed7737ee7a1922fdcca8e6c875b1398"
+        },
+        {
+          "path": "samples/D5.flac",
+          "size": 286228,
+          "git_sha1": "61274374329acbc6677a79d3974b8b4a2e1cc12c"
+        },
+        {
+          "path": "samples/D6.flac",
+          "size": 219114,
+          "git_sha1": "e8dcfade7bfb6488d381d7296cf41445b964b429"
+        },
+        {
+          "path": "samples/D7.flac",
+          "size": 126616,
+          "git_sha1": "fe1db8c34f5bf1221b1216f578a31d46fc54341a"
+        },
+        {
+          "path": "samples/E1.flac",
+          "size": 822053,
+          "git_sha1": "ab3d06dcafc9fc09c50cbf52338272668054690a"
+        },
+        {
+          "path": "samples/E2.flac",
+          "size": 962067,
+          "git_sha1": "5acaf33f73b788198795936b4167a4c0513288fa"
+        },
+        {
+          "path": "samples/E3.flac",
+          "size": 574039,
+          "git_sha1": "37fbcb59f4e3f86a925eec1a2e8742fee0a3b37f"
+        },
+        {
+          "path": "samples/E4.flac",
+          "size": 393922,
+          "git_sha1": "519445105601226fa38b73c2d3f6e1937d7fdba9"
+        },
+        {
+          "path": "samples/E5.flac",
+          "size": 291523,
+          "git_sha1": "e3d888d405c14015aedaa650f7a960ab645739c6"
+        },
+        {
+          "path": "samples/E6.flac",
+          "size": 257619,
+          "git_sha1": "d300599edd1384bc845f6d37a0d459e092b36d3c"
+        },
+        {
+          "path": "samples/F#1.flac",
+          "size": 812771,
+          "git_sha1": "cdb6419dd59dede37c7f8333e51e804e00061d05"
+        },
+        {
+          "path": "samples/F#3.flac",
+          "size": 554725,
+          "git_sha1": "f82804f3277baeffd5c95d070935a519e1d72b39"
+        },
+        {
+          "path": "samples/F#5.flac",
+          "size": 309132,
+          "git_sha1": "f435518b1b27e64382252c2b441ea7e2b1a53962"
+        },
+        {
+          "path": "samples/F#6.flac",
+          "size": 191927,
+          "git_sha1": "46177fd886a4efe911915d7e0c450e423317d664"
+        },
+        {
+          "path": "samples/F#7.flac",
+          "size": 75052,
+          "git_sha1": "c5e247fd7a3d704f440d3fb8a7a4e4d586f592df"
+        },
+        {
+          "path": "samples/F1.flac",
+          "size": 1021460,
+          "git_sha1": "1bfa2f4fafae24409b65af76a7ab1b58d5ff4c31"
+        },
+        {
+          "path": "samples/F2.flac",
+          "size": 846806,
+          "git_sha1": "aa46f205e034982a45d6cc3c1cd185182cfc85e9"
+        },
+        {
+          "path": "samples/F3.flac",
+          "size": 442600,
+          "git_sha1": "98ea8fb96aa8626246ec1da4efe4549b8366f85f"
+        },
+        {
+          "path": "samples/F4.flac",
+          "size": 331601,
+          "git_sha1": "760402b96328b4e9ae2109672a1f9314c4c931b6"
+        },
+        {
+          "path": "samples/F5.flac",
+          "size": 366778,
+          "git_sha1": "f1d2198204aa0f16258fa990529243cd231f63cd"
+        },
+        {
+          "path": "samples/F6.flac",
+          "size": 187929,
+          "git_sha1": "a1c377269e0f1f077cac3ba493ab347ffacd6818"
+        },
+        {
+          "path": "samples/F7.flac",
+          "size": 98205,
+          "git_sha1": "f26fee440d0fa30a5bf8ca118f8a7d1a186b2f48"
+        },
+        {
+          "path": "samples/G#0.flac",
+          "size": 851551,
+          "git_sha1": "38cd36937cbddf4dfc240dfaed4039735b1aca79"
+        },
+        {
+          "path": "samples/G#1.flac",
+          "size": 1109613,
+          "git_sha1": "a44c4c3b4b65ef878768a79a8f3f2a2e4ca1b1f0"
+        },
+        {
+          "path": "samples/G#2.flac",
+          "size": 657954,
+          "git_sha1": "924d1677c0661be7b9b906475bf04656909b096a"
+        },
+        {
+          "path": "samples/G#3.flac",
+          "size": 588757,
+          "git_sha1": "e94bd63f9522f04c83eace714d073fada22bcbb0"
+        },
+        {
+          "path": "samples/G#4.flac",
+          "size": 433286,
+          "git_sha1": "327c54fb857ec2893696713d045fc1cccab9cfbe"
+        },
+        {
+          "path": "samples/G#5.flac",
+          "size": 287855,
+          "git_sha1": "d2e6e40d4df5635fef729b37bfb9a71ac907c84d"
+        },
+        {
+          "path": "samples/G#6.flac",
+          "size": 142175,
+          "git_sha1": "77aca3723cf66574c6107bf7852ff8233de4d462"
+        },
+        {
+          "path": "samples/G#7.flac",
+          "size": 106531,
+          "git_sha1": "075c23407f58e5df056f58f8a68ef436a7cec55b"
+        },
+        {
+          "path": "samples/G1.flac",
+          "size": 926771,
+          "git_sha1": "4c3267f5a3e2a23c3d62bae9e8b8953c061ac58e"
+        },
+        {
+          "path": "samples/G3.flac",
+          "size": 519272,
+          "git_sha1": "3730d2587de1b11335a7154d6b27312b421184b8"
+        },
+        {
+          "path": "samples/G4.flac",
+          "size": 494921,
+          "git_sha1": "d8cdeff0f4849510bd2d40b5851a96dd8957ae67"
+        },
+        {
+          "path": "samples/G5.flac",
+          "size": 240489,
+          "git_sha1": "0960fbdc67284cde8b91333557259b826f79fdc7"
+        },
+        {
+          "path": "samples/G6.flac",
+          "size": 167111,
+          "git_sha1": "ce988291f23a95bf6eb60e0ebc4aef96d4d9d3a0"
+        },
+        {
+          "path": "samples/G7.flac",
+          "size": 86759,
+          "git_sha1": "f041c72648de6144e68ab3d6a1160b919ab91fb7"
+        }
+      ]
+    },
+    {
+      "id": "glass",
+      "name": "Glasses of Water (FreePats, 2019-12-27)",
+      "role": "bells",
+      "tags": [
+        "glass",
+        "glasses",
+        "water glasses",
+        "glassy",
+        "bell-like",
+        "delicate",
+        "twinkle",
+        "struck glass"
+      ],
+      "similar_to": [
+        "music box",
+        "celesta",
+        "glass harmonica"
+      ],
+      "repo": "freepats/glass",
+      "commit": "8b2fd2c0dfc334b6c16eaac418c8e73020be1105",
+      "sfz": "Glass-20191227.sfz",
+      "velocity": 100,
+      "one_shot": true,
+      "license": "CC0-1.0",
+      "license_note": "FreePats (freepats.zenvoid.org): CC0 1.0 public domain dedication.",
+      "zones": 20,
+      "notes_covered": [
+        69,
+        93
+      ],
+      "sfz_volume_db": {
+        "median": 0.0,
+        "spread": 12.0
+      },
+      "max_detune_cents": 21.0,
+      "size_bytes": 1579419,
+      "files": [
+        {
+          "path": "Glass-20191227.sfz",
+          "size": 9276,
+          "git_sha1": "054245d05eb3ae674aadf7c44bfb5643b7bef092"
+        },
+        {
+          "path": "LICENSE",
+          "size": 7048,
+          "git_sha1": "0e259d42c996742e9e3cba14c677129b2c1b6311"
+        },
+        {
+          "path": "README.md",
+          "size": 724,
+          "git_sha1": "7afa8138e799d0c8e462e6de626c5a99cac91046"
+        },
+        {
+          "path": "samples/A#4-B4_01.flac",
+          "size": 66874,
+          "git_sha1": "0c4b8c8b06c4f5753d00bcd9c2bf18e1c9de7403"
+        },
+        {
+          "path": "samples/A#5_01.flac",
+          "size": 77891,
+          "git_sha1": "bdaf159c82b663902c20590f38d650762047159d"
+        },
+        {
+          "path": "samples/A5_01.flac",
+          "size": 88557,
+          "git_sha1": "6607ab525ead69fd05371e44bcd4e0a4e596e7e7"
+        },
+        {
+          "path": "samples/B4_01.flac",
+          "size": 85580,
+          "git_sha1": "6d85c704f89e232a867183fc463bfe9289a2fe19"
+        },
+        {
+          "path": "samples/B5_01.flac",
+          "size": 64238,
+          "git_sha1": "acc2bf001c89949336d297c25266ffc03e468107"
+        },
+        {
+          "path": "samples/C#5_01.flac",
+          "size": 81474,
+          "git_sha1": "2f6bdaeb9c77362a4f4d2596cf03b38b5a31868e"
+        },
+        {
+          "path": "samples/C#6_01.flac",
+          "size": 73318,
+          "git_sha1": "fe3d4bb92015bd309c5d2f2a670bf2ecb370c109"
+        },
+        {
+          "path": "samples/C5_01.flac",
+          "size": 75097,
+          "git_sha1": "7bfb99d27aa2f634234a1e13c2d3aa8fcddde332"
+        },
+        {
+          "path": "samples/C6_01.flac",
+          "size": 63217,
+          "git_sha1": "608b5c548f9f58b6368b01783d3ffac1f8329b46"
+        },
+        {
+          "path": "samples/D#5_01.flac",
+          "size": 88555,
+          "git_sha1": "a5886e0b8f03ec7b49c48eee999dedba5bab76f3"
+        },
+        {
+          "path": "samples/D#6_01.flac",
+          "size": 65930,
+          "git_sha1": "c4e3de437900f5585040fc51a422982d1a001895"
+        },
+        {
+          "path": "samples/D5_01.flac",
+          "size": 91486,
+          "git_sha1": "6a4fa7dc71975b6d92b4c74e7add7c87e9e06334"
+        },
+        {
+          "path": "samples/D6_01.flac",
+          "size": 68351,
+          "git_sha1": "3f1954ac2085124ff94c50831ab2aa2091149356"
+        },
+        {
+          "path": "samples/E5_01.flac",
+          "size": 93244,
+          "git_sha1": "a75681e5225247c7c2df499fb029f3a45a905eac"
+        },
+        {
+          "path": "samples/E6_01.flac",
+          "size": 73332,
+          "git_sha1": "63f3b414921212df451f76a5c2220b826f95a417"
+        },
+        {
+          "path": "samples/F#5_01.flac",
+          "size": 85220,
+          "git_sha1": "8f6eba2bcb605379cbc70cb315b8edd03fae53b8"
+        },
+        {
+          "path": "samples/F5_01.flac",
+          "size": 87401,
+          "git_sha1": "6800526ba59ed9453e8a391d2a8674d25b909ae1"
+        },
+        {
+          "path": "samples/F6_01.flac",
+          "size": 66748,
+          "git_sha1": "7ecf1f5f50caa8d084f509e0464981768d608821"
+        },
+        {
+          "path": "samples/G#5_01.flac",
+          "size": 82940,
+          "git_sha1": "9a71876565fae8a9f4b137ec35cf12b6fe895fcd"
+        },
+        {
+          "path": "samples/G5_01.flac",
+          "size": 82918,
+          "git_sha1": "b49ae17d1ecbc4948e924fae58c20898f8af9ab2"
+        }
+      ]
+    }
+  ],
+  "unavailable": [
+    {
+      "want": "celesta",
+      "nearest": [
+        "glockenspiel",
+        "vibraphone",
+        "glass"
+      ],
+      "checked": "VCSL, VSCO 2 CE and FreePats have no celesta; the sfzinstruments Discord GM bank's celesta is an empty placeholder."
+    },
+    {
+      "want": "music box",
+      "nearest": [
+        "glass",
+        "kalimba",
+        "glockenspiel"
+      ],
+      "checked": "No CC0 SFZ music box on GitHub; benjamindehli/4-track-music-box is GPL-3.0 Decent Sampler, so not used."
+    },
+    {
+      "want": "toy piano",
+      "nearest": [
+        "xylophone",
+        "glockenspiel",
+        "old_piano"
+      ],
+      "checked": "benjamindehli/4-track-toy-piano is GPL-3.0 Decent Sampler, so not used; no CC0 SFZ toy piano found."
+    },
+    {
+      "want": "felt piano",
+      "nearest": [
+        "soft_upright_piano"
+      ],
+      "checked": "No CC0 felt piano found."
+    }
+  ]
+}
