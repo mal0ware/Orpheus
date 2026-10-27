@@ -77,12 +77,17 @@ reference"). `compare_character` turns the difference between two sounds into co
 
 ### Work in the session
 
+- Projects: `new_project` opens an empty tab for a new song and `save_project` saves it (in place,
+  or as a path that then becomes its file).
 - Tracks, tempo, meter, transport, and MIDI written in beats, never ticks (a note written at beat B
   reads back at beat B).
 - Composing: chord progressions, bass lines, drum patterns, melodies, humanizing, whole sections,
   and `arrange_song` for a full sectioned song with markers and lyric lines.
 - Effects: add by name, set and read parameters, using calibrated maps for REAPER's stock plugins
   and Surge XT.
+  `remove_fx` takes one off. `get_fx_params` shows each value as the plug-in does ("-9.0 dB"),
+  and effect recipes dial every value in against that display, so a wrong map can't put
+  a delay at 317 ms when the recipe says 95.
 - Effect recipes: `list_effect_recipes` and `apply_effect_recipe` put a named chain on a track
   (PA announcement, telephone, station hall, tape wobble, lo-fi radio, distant, intimate vocal),
   built from REAPER's own plugins. Every effect and setting comes back, and anything it couldn't

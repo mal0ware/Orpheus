@@ -48,6 +48,26 @@ server: this session's own Orpheus connection kept the old tools after `/mcp` re
 - **`render_track_region` timed out** on a 10 s region (the 2 s default wait; the WAV was written
   after): it now waits 15 s + 3x the region.
 
+**Building the song (same day).** The owner locked song map v2. Orpheus made the project
+itself: new bridge verbs and tools `new_project` (File: New project tab) and `save_project`
+(Main_SaveProjectEx only writes a COPY, live: the tab stayed untitled, so the copy is then opened
+in the tab with `noprompt:`), `remove_fx`, and formatted values in `get_fx_params`
+(TrackFX_GetFormattedParamValue). `import_audio_files` takes `track`.
+- **The PA recipe echoed far too much (owner, by ear).** Read back live, the maps had set ReaDelay
+  to 316.7 ms for 95, Delay w/Tone Control's feedback to +4.6 dB for -9 (a runaway echo) and
+  ReaEQ to 2935 Hz for 1800. Recipes now **dial each real-unit value in**: set, read what the
+  plug-in shows, bisect the normalized value, and report any value it can't reach. The PA is now
+  one faint 120 ms slap and a 1.8 s hall; on the sketch every value read back as intended.
+- **"Attention, Please"** at `Documents/REAPER Media/Attention, Please/`: 89 bars, 4:01, tempo map
+  72 -> 86 at bar 5, 6/8 bridge at 53, 4/4 at 67, glide to 70 over 88-89 (exact on the ruler).
+  Soft upright piano (chords), sound-pack bass, MT-PowerDrumKit (side-stick clock in verse 1,
+  eighths in verse 2, half-time choruses, the pre-chorus stop), cello and violin sections in the
+  bridge and final chorus, the PA voice (Windows' Zira, through the PA recipe, peak -7.7 dBFS).
+  The song's lead sheet lives next to the project as `lead_sheet.json`.
+- **Melody draft 1** (verse 1 to tag 1, Eb3-Eb4, falsetto Bb4 tag; the chorus call is the same
+  four-note chime every time) and two YuE2 takes at bar 5 (64 s and 68 s of audio, 29 s to render
+  each, both ended on their own).
+
 Still owed: the tape wobble and the stock JSFX maps (RBJ filters, Delay w/Tone Control, Zita
 reverb) by ear; the cello's octave; a sketch in parts landing on one track (tempo jump, not a ramp).
 
