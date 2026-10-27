@@ -82,11 +82,27 @@ reference"). `compare_character` turns the difference between two sounds into co
   and `arrange_song` for a full sectioned song with markers and lyric lines.
 - Effects: add by name, set and read parameters, using calibrated maps for REAPER's stock plugins
   and Surge XT.
+- Effect recipes: `list_effect_recipes` and `apply_effect_recipe` put a named chain on a track
+  (PA announcement, telephone, station hall, tape wobble, lo-fi radio, distant, intimate vocal),
+  built from REAPER's own plugins. Every effect and setting comes back, and anything it couldn't
+  do is listed. Tape wow and flutter come from Orpheus's own JSFX (MIT), which
+  `install_orpheus_jsfx` copies into REAPER's `Effects/Orpheus` folder without overwriting a copy
+  you changed.
 - Audio: import your stems as time-locked tracks, render a track region to WAV, and clone a take
   onto new tracks (for doubles).
 - Instruments: Orpheus prefers instruments you have installed, and `suggest_free_vst` recommends
   free ones. An optional sound pack (`install_sound_pack`, about 24.5 MB) adds three public-domain
   FreePats instruments (guitar, bass, upright piano) that play through REAPER's own sampler.
+- Niche instruments: `find_instrument("celesta")` looks through your installed plugins, the sound
+  pack, a library of 16 public-domain (CC0) sample instruments, and the free-plugin list, and says
+  what's nearest when something isn't available. The library has glockenspiel, vibraphone,
+  tubular bells, wind chimes, kalimba, harp, marimba, xylophone, solo cello and violin, string
+  sections, a soft upright, an old honky-tonk piano and water glasses, each pinned to a GitHub
+  commit and checked file by file. `fetch_instrument` shows the size and licence and downloads
+  only after you say yes; `load_library_instrument` plays it through REAPER's sampler.
+
+These are tested against the fake; a live listen in REAPER is still owed for the recipes, the
+tape-wobble JSFX and the library instruments.
 
 Fifteen more bridge commands were built and used live in July but don't have MCP tools yet:
 renaming, colouring, moving and deleting tracks; regions; automation envelopes; trimming, windowing and
@@ -191,6 +207,8 @@ Set these in the `env` block of your MCP client config.
 | `ORPHEUS_NC_BACKENDS` | e.g. `yue2` | Switches on named non-commercial backends; `yue2` adds `render_sketch`. |
 | `ORPHEUS_YUE2_DIR` | a folder | Where yue2.cpp and the YuE2 weights live (default `~/.orpheus/yue2`). |
 | `ORPHEUS_SKETCH_DIR` | a folder | Where rendered sketches are saved (default `~/.orpheus/sketches`). |
+| `ORPHEUS_LIBRARY_DIR` | a folder | Where fetched library instruments live (default `~/.orpheus/library`). |
+| `ORPHEUS_REAPER_RESOURCE_DIR` | a folder | REAPER's resource folder, if `install_orpheus_jsfx` can't find it. |
 
 ## Install
 
@@ -252,6 +270,13 @@ Per-project notes: [`docs/frontier-analysis.md`](docs/frontier-analysis.md).
 
 Model credits and licences for the analysis engines are in
 [`data/model_registry.json`](data/model_registry.json) and [`docs/pins/`](docs/pins/).
+
+The sound pack and the instrument library fetch public-domain (CC0) samples on request; none are
+bundled. Thanks to [FreePats](https://freepats.zenvoid.org), Versilian Studios
+([VCSL](https://github.com/sgossner/VCSL) and [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE)),
+and Karoryfer Samples with bigcat instruments
+([cello](https://github.com/sfzinstruments/karoryfer-bigcat.cello)). Each instrument's source and
+licence are in [`data/instrument_library.json`](data/instrument_library.json).
 
 ## License
 

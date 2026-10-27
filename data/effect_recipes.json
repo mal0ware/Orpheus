@@ -1,0 +1,128 @@
+{
+  "schema_version": 1,
+  "_notes": "Named effect chains for apply_effect_recipe (spec 2026-10-27 §5). Each step adds one effect by name (probe-first: an effect of that name already on the track is reused and retuned, never stacked) and sets params in their native units through a param map: data/fx_param_maps.json for the live-calibrated stock plug-ins, or 'plugins' below for the rest. The 'plugins' entries were read from the slider lines of the JSFX files that ship with REAPER 7.83 (Effects/ under the resource folder) and from Orpheus's own JSFX: JSFX sliders are linear, so the ranges are exact, but none of these has been checked live yet ('live_verified': false). 'expect' is a substring of the param name REAPER should report at that index; when it doesn't match, the param is not written and the step says so. Values are starting points to tune by ear.",
+  "plugins": {
+    "RBJ Highpass/Lowpass Filters": {
+      "source": "REAPER stock JSFX sstillwell/hpflpf (2-pole RBJ high-pass and low-pass)",
+      "params": {
+        "low_cut": {"index": 0, "expect": "HPF", "unit": "hz", "min": 0.0, "max": 1000.0, "to_normalized": "linear", "live_verified": false},
+        "high_cut": {"index": 1, "expect": "LPF", "unit": "hz", "min": 1000.0, "max": 22000.0, "to_normalized": "linear", "live_verified": false},
+        "gain": {"index": 2, "expect": "Gain", "unit": "db", "min": -20.0, "max": 20.0, "to_normalized": "linear", "live_verified": false}
+      }
+    },
+    "Delay w/Tone Control": {
+      "source": "REAPER stock JSFX delay/delay_tone",
+      "params": {
+        "length": {"index": 0, "expect": "Length", "unit": "ms", "min": 0.0, "max": 4000.0, "to_normalized": "linear", "live_verified": false},
+        "feedback": {"index": 1, "expect": "Feedback", "unit": "db", "min": -120.0, "max": 6.0, "to_normalized": "linear", "live_verified": false},
+        "bass_gain": {"index": 2, "expect": "Bass Gain", "unit": "db", "min": -60.0, "max": 60.0, "to_normalized": "linear", "live_verified": false},
+        "bass_freq": {"index": 3, "expect": "Bass Freq", "unit": "hz", "min": 20.0, "max": 24000.0, "to_normalized": "linear", "live_verified": false},
+        "treble_gain": {"index": 4, "expect": "Treble Gain", "unit": "db", "min": -60.0, "max": 60.0, "to_normalized": "linear", "live_verified": false},
+        "treble_freq": {"index": 5, "expect": "Treble Freq", "unit": "hz", "min": 20.0, "max": 24000.0, "to_normalized": "linear", "live_verified": false},
+        "mix": {"index": 6, "expect": "Output Mix", "unit": "ratio", "min": 0.0, "max": 1.0, "to_normalized": "linear", "live_verified": false}
+      }
+    },
+    "Reverb (Zita-Rev1 port)": {
+      "source": "REAPER stock JSFX chmaha-fx/Reverb.jsfx ('Reverb (Zita-Rev1 port) by chmaha'), an algorithmic reverb; ReaVerb needs an impulse response loaded by hand",
+      "params": {
+        "predelay": {"index": 0, "expect": "Delay", "unit": "ms", "min": 20.0, "max": 100.0, "to_normalized": "linear", "live_verified": false},
+        "crossover": {"index": 1, "expect": "XOver", "unit": "hz", "min": 50.0, "max": 1000.0, "to_normalized": "linear", "live_verified": false},
+        "low_decay_x": {"index": 2, "expect": "Bass Multiplier", "unit": "ratio", "min": 0.5, "max": 2.0, "to_normalized": "linear", "live_verified": false},
+        "decay": {"index": 3, "expect": "RT Mid", "unit": "s", "min": 1.0, "max": 8.0, "to_normalized": "linear", "live_verified": false},
+        "damping": {"index": 4, "expect": "F Damp", "unit": "hz", "min": 1500.0, "max": 24000.0, "to_normalized": "linear", "live_verified": false},
+        "mix": {"index": 9, "expect": "Output Mix", "unit": "ratio", "min": 0.0, "max": 1.0, "to_normalized": "linear", "live_verified": false}
+      }
+    },
+    "Bit Reduction/Dither": {
+      "source": "REAPER stock JSFX utility/dither_psycho ('Bit Reduction/Dither w/Noise Shaping')",
+      "params": {
+        "bits": {"index": 0, "expect": "Bit Depth", "unit": "bits", "min": 1.0, "max": 32.0, "to_normalized": "linear", "live_verified": false}
+      }
+    },
+    "Orpheus Tape Wobble": {
+      "source": "Orpheus's own JSFX, src/orpheus_mcp/jsfx/orpheus_tape_wobble.jsfx (MIT), installed into Effects/Orpheus by install_orpheus_jsfx",
+      "orpheus_jsfx": true,
+      "params": {
+        "wow_depth": {"index": 0, "expect": "Wow depth", "unit": "cents", "min": 0.0, "max": 50.0, "to_normalized": "linear", "live_verified": false},
+        "wow_rate": {"index": 1, "expect": "Wow rate", "unit": "hz", "min": 0.2, "max": 4.0, "to_normalized": "linear", "live_verified": false},
+        "flutter_depth": {"index": 2, "expect": "Flutter depth", "unit": "cents", "min": 0.0, "max": 20.0, "to_normalized": "linear", "live_verified": false},
+        "flutter_rate": {"index": 3, "expect": "Flutter rate", "unit": "hz", "min": 4.0, "max": 20.0, "to_normalized": "linear", "live_verified": false},
+        "drift": {"index": 4, "expect": "Drift", "unit": "pct", "min": 0.0, "max": 100.0, "to_normalized": "linear", "live_verified": false},
+        "mix": {"index": 5, "expect": "Mix", "unit": "pct", "min": 0.0, "max": 100.0, "to_normalized": "linear", "live_verified": false},
+        "output": {"index": 6, "expect": "Output", "unit": "db", "min": -24.0, "max": 12.0, "to_normalized": "linear", "live_verified": false}
+      }
+    }
+  },
+  "recipes": {
+    "pa_announcement": {
+      "description": "A station PA: a horn speaker's narrow band (about 300 Hz to 3.5 kHz) with a honky mid bump, light grit, a short slap off the platform roof, a darker far-wall echo, and a big hall behind it.",
+      "use_for": ["announcement", "public address", "station tannoy", "megaphone-ish intro voice"],
+      "chain": [
+        {"fx": "RBJ Highpass/Lowpass Filters", "params": {"low_cut": 300, "high_cut": 3500}},
+        {"fx": "ReaEQ", "params": {"freq": 1800, "gain": 4, "q": 1.2}},
+        {"fx": "Saturation", "params": {"drive": 25, "mix": 1.0}},
+        {"fx": "ReaDelay", "params": {"time": 95, "feedback": 0.15, "level": 0.35}},
+        {"fx": "Delay w/Tone Control", "params": {"length": 420, "feedback": -9, "bass_gain": -12, "bass_freq": 400, "treble_gain": -9, "treble_freq": 2500, "mix": 0.25}},
+        {"fx": "Reverb (Zita-Rev1 port)", "params": {"predelay": 60, "decay": 3.2, "damping": 4000, "mix": 0.3}}
+      ]
+    },
+    "telephone": {
+      "description": "A phone line: a tight band (about 400 Hz to 3 kHz), a forward mid, crunch, and hard compression.",
+      "use_for": ["phone call", "telephone voice", "voicemail"],
+      "chain": [
+        {"fx": "RBJ Highpass/Lowpass Filters", "params": {"low_cut": 400, "high_cut": 3000}},
+        {"fx": "ReaEQ", "params": {"freq": 1500, "gain": 6, "q": 1.0}},
+        {"fx": "Saturation", "params": {"drive": 45, "mix": 1.0}},
+        {"fx": "ReaComp", "params": {"threshold": -24, "ratio": 6, "attack": 2, "release": 80}}
+      ]
+    },
+    "station_hall": {
+      "description": "A long, distant station hall: a slow, dark reverb (about 5.5 s) far behind the source, with its lows and highs trimmed.",
+      "use_for": ["big hall", "train station", "cathedral-like space", "distant ambience"],
+      "chain": [
+        {"fx": "RBJ Highpass/Lowpass Filters", "params": {"low_cut": 120, "high_cut": 9000}},
+        {"fx": "Reverb (Zita-Rev1 port)", "params": {"predelay": 90, "decay": 5.5, "damping": 3500, "low_decay_x": 1.3, "mix": 0.45}}
+      ]
+    },
+    "tape_wobble": {
+      "description": "Worn tape: slow wow, a little flutter and drift (Orpheus Tape Wobble), soft saturation, and a gentle top-end roll-off.",
+      "use_for": ["tape", "cassette", "vintage", "memory", "nostalgic"],
+      "chain": [
+        {"fx": "Orpheus Tape Wobble", "params": {"wow_depth": 9, "wow_rate": 0.6, "flutter_depth": 3, "flutter_rate": 8.5, "drift": 35, "mix": 100}},
+        {"fx": "Saturation", "params": {"drive": 20, "mix": 0.8}},
+        {"fx": "RBJ Highpass/Lowpass Filters", "params": {"low_cut": 30, "high_cut": 12000}}
+      ]
+    },
+    "lofi_radio": {
+      "description": "An old radio: a small band (about 250 Hz to 4.5 kHz), a mid bump, grit, fewer bits, and a slight wander in speed.",
+      "use_for": ["radio", "lo-fi", "old record player", "transistor radio"],
+      "chain": [
+        {"fx": "RBJ Highpass/Lowpass Filters", "params": {"low_cut": 250, "high_cut": 4500}},
+        {"fx": "ReaEQ", "params": {"freq": 1200, "gain": 3, "q": 1.5}},
+        {"fx": "Saturation", "params": {"drive": 50, "mix": 1.0}},
+        {"fx": "Bit Reduction/Dither", "params": {"bits": 10}},
+        {"fx": "Orpheus Tape Wobble", "params": {"wow_depth": 5, "wow_rate": 0.4, "flutter_depth": 2, "flutter_rate": 7, "drift": 50, "mix": 100}}
+      ]
+    },
+    "distant": {
+      "description": "Far away: the highs and lows rolled off, the presence dipped, narrower, and mostly reverb.",
+      "use_for": ["background voice", "far away", "behind a wall", "dream"],
+      "chain": [
+        {"fx": "RBJ Highpass/Lowpass Filters", "params": {"low_cut": 150, "high_cut": 5000}},
+        {"fx": "ReaEQ", "params": {"freq": 2500, "gain": -4, "q": 1.0}},
+        {"fx": "Stereo Width", "params": {"width": -6}},
+        {"fx": "Reverb (Zita-Rev1 port)", "params": {"predelay": 30, "decay": 2.5, "damping": 3000, "mix": 0.55}}
+      ]
+    },
+    "intimate_vocal": {
+      "description": "Close and warm: rumble cut, gentle compression, a little presence, and only a short room.",
+      "use_for": ["close vocal", "whisper", "verse vocal", "intimate"],
+      "chain": [
+        {"fx": "RBJ Highpass/Lowpass Filters", "params": {"low_cut": 90, "high_cut": 20000}},
+        {"fx": "ReaComp", "params": {"threshold": -20, "ratio": 3, "attack": 8, "release": 120}},
+        {"fx": "ReaEQ", "params": {"freq": 3500, "gain": 2.5, "q": 1.2}},
+        {"fx": "Reverb (Zita-Rev1 port)", "params": {"predelay": 20, "decay": 1.2, "damping": 6000, "mix": 0.12}}
+      ]
+    }
+  }
+}
