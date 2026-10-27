@@ -8,6 +8,7 @@ from orpheus_mcp.bridge import BridgeClient
 from orpheus_mcp.models import Note, ProjectChanges, ProjectTimeline, TrackSpec
 
 _RO = {"readOnlyHint": True}
+_DESTRUCTIVE = {"destructiveHint": True}
 
 
 def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG001 - uniform signature
@@ -91,6 +92,20 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG
         from orpheus_mcp.analysis.projectdiff import check_changes
 
         return check_changes(BridgeClient().call("get_project_snapshot") or {})
+
+    @mcp.tool(annotations=_DESTRUCTIVE)
+    def new_project() -> dict:
+        """Open a new, empty project tab in REAPER and make it the current project, so a new
+        song starts clean. Every later call works in that tab; the other open projects are
+        left exactly as they are. Ask the user first."""
+        return BridgeClient().call("new_project_tab")
+
+    @mcp.tool(annotations=_DESTRUCTIVE)
+    def save_project(path: str | None = None) -> dict:
+        """Save the current REAPER project: in place, or as ``path`` (a full path ending in
+        .rpp; its folder is made if missing), which then becomes the project's file. Returns
+        the saved path. Ask the user before saving somewhere new."""
+        return BridgeClient().call("save_project", path=path)
 
     # get_fx_params graduated to a real implementation in orpheus_mcp.tools.mix
     # (Task 11.1, §8 step 3) — no longer stubbed here.

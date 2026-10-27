@@ -1125,6 +1125,24 @@ def make_handlers(project: FakeReaperProject) -> dict:
         tr.fx_chain[fx_index].params[int(p["param_index"])] = float(p["value"])
         return {"ok": True}
 
+    def new_project_tab(_p):
+        """REAPER's File: New project tab: a fresh, unsaved project becomes the current one."""
+        project.tracks.clear()
+        project.markers.clear()
+        project.meter_changes.clear()
+        project.tempo_changes.clear()
+        project.tempo, project.ts_num, project.ts_den, project.tempo_ramp = 120.0, 4, 4, False
+        project.name, project.path = "", ""
+        return {"opened": True, "project_path": "", "project_name": ""}
+
+    def save_project(p):
+        path = p.get("path")
+        if path:
+            if not str(path).lower().endswith(".rpp"):
+                raise ValueError("save_project: the path must end in .rpp")
+            project.path, project.name = str(path), Path(str(path)).name
+        return {"saved": True, "project_path": project.path, "project_name": project.name}
+
     def get_fx_params(p):
         tr = project.resolve_track(p["track"])
         fx_index = int(p["fx_index"])
@@ -1303,6 +1321,8 @@ def make_handlers(project: FakeReaperProject) -> dict:
         "set_tempo": set_tempo,
         "set_time_signature": set_time_signature,
         "set_tempo_map": set_tempo_map,
+        "new_project_tab": new_project_tab,
+        "save_project": save_project,
         "play_stop_record": play_stop_record,
         "create_track": create_track,
         "create_midi_item": create_midi_item,

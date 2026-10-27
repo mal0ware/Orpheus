@@ -34,6 +34,8 @@ IMPLEMENTED = {
     "set_tempo",
     "set_time_signature",
     "set_tempo_map",
+    "new_project",
+    "save_project",
     "play_stop_record",
     "create_track",
     "insert_midi_notes",

@@ -91,7 +91,26 @@ reaper = {
     local fx = tr.fx[fx_idx + 1]
     return true, fx and fx.name or ""
   end,
+  -- the value as the plug-in shows it: here "<normalized x 100> %"
+  TrackFX_GetFormattedParamValue = function(tr, fx_idx, param_idx, _buf)
+    local fx = tr.fx[fx_idx + 1]
+    if not fx then return false, "" end
+    return true, string.format("%.1f %%", (fx.params[param_idx] or 0.0) * 100)
+  end,
+
+  -- projects (new_project_tab / save_project)
+  Main_OnCommand = function(id) proj.commands[#proj.commands + 1] = id
+    if id == 40859 then proj.path, proj.name = "", "" end
+  end,
+  EnumProjects = function() return "PROJ", proj.path end,
+  GetProjectName = function() return proj.name end,
+  Main_SaveProjectEx = function(_, path, options)
+    proj.saved_as, proj.save_options = path, options
+    proj.path, proj.name = path, path:match("([^/\\]+)$")
+  end,
+  Main_SaveProject = function(_, force) proj.saved_plain = (force == false) end,
 }
+proj.commands, proj.path, proj.name = {}, "C:/old/test.rpp", "test.rpp"
 
 -- --------------------------------------------------------------------------- --
 -- Load the bridge WITHOUT starting the defer loop
@@ -158,6 +177,27 @@ eq(bad.ok, false, "set_fx_param on a missing fx -> ok=false")
 -- 6. unknown track -> ok=false for every FX verb.
 eq(call("add_fx_by_name", { track = "{NOPE}", name = "ReaEQ" }).ok, false, "add_fx_by_name unknown track -> ok=false")
 eq(call("get_fx_params", { track = "{NOPE}", fx_index = 0 }).ok, false, "get_fx_params unknown track -> ok=false")
+
+-- 7. get_fx_params reports each value as the plug-in shows it (live check of recipe maps).
+call("set_fx_param", { track = guid, fx_index = 0, param_index = 1, value = 0.25 })
+local shown = call("get_fx_params", { track = guid, fx_index = 0 }).result.params
+eq(shown[2].formatted, "25.0 %", "formatted value from TrackFX_GetFormattedParamValue")
+
+-- 8. new_project_tab opens a tab (action 40859) and reports the new, unsaved project.
+local tab = call("new_project_tab")
+eq(tab.ok, true, "new_project_tab ok")
+eq(proj.commands[#proj.commands], 40859, "File: New project tab")
+eq(tab.result.project_path, "", "the new tab is unsaved")
+
+-- 9. save_project: a path saves as (folder made first); no path saves in place; not .rpp refused.
+local saved = call("save_project", { path = "C:/songs/Attention, Please/Attention, Please.rpp" })
+eq(saved.ok, true, "save as ok: " .. tostring(saved.error))
+eq(proj.saved_as, "C:/songs/Attention, Please/Attention, Please.rpp", "Main_SaveProjectEx path")
+eq(proj.save_options, 0, "a plain project save, not a track template")
+eq(saved.result.project_name, "Attention, Please.rpp", "reports the saved project")
+eq(call("save_project", {}).ok, true, "save in place ok")
+eq(proj.saved_plain, true, "Main_SaveProject without a prompt")
+eq(call("save_project", { path = "C:/songs/x.wav" }).ok, false, "a non-.rpp path is refused")
 
 print(string.format("lua fx handlers: %d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)

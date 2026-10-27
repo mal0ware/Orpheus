@@ -250,6 +250,8 @@ def get_fx_params(track: str, fx_index: int, *, client: BridgeClient | None = No
             "name": raw.get("name"),
             "value": raw.get("value"),
         }
+        if raw.get("formatted") is not None:  # as the plug-in shows it, e.g. "-9.0 dB"
+            row["formatted"] = raw.get("formatted")
         mapped = index_lookup.get(int(raw.get("index", -1)))
         if mapped is not None:
             mapped_name, entry = mapped

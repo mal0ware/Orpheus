@@ -664,9 +664,43 @@ HANDLERS.get_fx_params = function(p)
   for i = 0, n - 1 do
     local _, pname = reaper.TrackFX_GetParamName(tr, p.fx_index, i, "")
     local val = reaper.TrackFX_GetParamNormalized(tr, p.fx_index, i)
-    params[#params + 1] = { index = i, name = pname, value = val }
+    -- the value as REAPER shows it ("-9.0 dB", "420 ms"), so a recipe's mapping from real
+    -- units to normalized can be checked against the plug-in itself (spec 2026-10-27 §5)
+    local formatted = nil
+    if reaper.TrackFX_GetFormattedParamValue then
+      local okf, txt = reaper.TrackFX_GetFormattedParamValue(tr, p.fx_index, i, "")
+      if okf and txt and txt ~= "" then formatted = txt end
+    end
+    params[#params + 1] = { index = i, name = pname, value = val, formatted = formatted }
   end
   return { fx_name = fx_name or "", params = params }
+end
+
+-- new_project_tab / save_project (2026-10-27, the first end-to-end song): a song gets its own
+-- project without the owner clicking. Opening a tab makes it the current project, so every
+-- later call lands there; nothing in the other tabs changes.
+HANDLERS.new_project_tab = function(_)
+  reaper.Main_OnCommand(40859, 0)   -- File: New project tab
+  local _, path = reaper.EnumProjects(-1)
+  return { opened = true, project_path = path or "",
+           project_name = reaper.GetProjectName and reaper.GetProjectName(0) or "" }
+end
+
+HANDLERS.save_project = function(p)
+  local path = p.path
+  if path ~= nil and path ~= json.null and tostring(path) ~= "" then
+    path = tostring(path)
+    -- error(), not err(): this handler sits above err's definition
+    if not path:lower():match("%.rpp$") then error("save_project: the path must end in .rpp", 0) end
+    local dir = path:match("^(.*)[/\\][^/\\]+$")
+    if dir and reaper.RecursiveCreateDirectory then reaper.RecursiveCreateDirectory(dir, 0) end
+    reaper.Main_SaveProjectEx(0, path, 0)
+  else
+    reaper.Main_SaveProject(0, false)
+  end
+  local _, saved = reaper.EnumProjects(-1)
+  return { saved = true, project_path = saved or "",
+           project_name = reaper.GetProjectName and reaper.GetProjectName(0) or "" }
 end
 
 -- Place a named project marker at the start of a bar.
