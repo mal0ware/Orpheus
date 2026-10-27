@@ -152,6 +152,11 @@ class FakeReaperProject:
     # the first change use ts_num/ts_den. Mirrors REAPER's measure map (the bridge's
     # bar_start_qn goes through TimeMap2_beatsToTime).
     meter_changes: list[tuple[int, int, int]] = field(default_factory=list)
+    # Tempo changes as (bar, bpm, ramp), each from that bar's line on (spec 2026-10-27 §2);
+    # bar 1 uses ``tempo`` / ``tempo_ramp``. A ramp glides to the next change's tempo. The fake
+    # ramps linearly per quarter note; REAPER's own curve is REAPER's (checked live).
+    tempo_changes: list[tuple[int, float, bool]] = field(default_factory=list)
+    tempo_ramp: bool = False
     # REAPER-sync identity + transport (get_project_timeline / get_project_snapshot).
     # state_change_count mirrors GetProjectStateChangeCount: every non-read handler bumps it.
     name: str = ""
@@ -222,13 +227,65 @@ class FakeReaperProject:
             qn += num * 4.0 / den
         return qn
 
+    def _tempo_segments(self) -> list[tuple[float, float, float, float]]:
+        """(start_qn, end_qn, start_bpm, end_bpm) pieces of the tempo map; the last one is open
+        (end_qn = inf) and constant."""
+        points = [(0.0, float(self.tempo), self.tempo_ramp)]
+        for bar, bpm, ramp in sorted(self.tempo_changes):
+            if bar > 1:
+                points.append((self.bar_start_qn(bar), float(bpm), bool(ramp)))
+        segs = []
+        for i, (qn, bpm, ramp) in enumerate(points):
+            nxt = points[i + 1] if i + 1 < len(points) else None
+            end_qn = nxt[0] if nxt else math.inf
+            end_bpm = nxt[1] if (nxt and ramp) else bpm
+            segs.append((qn, end_qn, bpm, end_bpm))
+        return segs
+
+    @staticmethod
+    def _seg_time(q: float, length: float, a: float, b: float) -> float:
+        """Seconds for the first ``q`` quarter notes of a piece ``length`` QN long whose tempo
+        goes linearly (per QN) from ``a`` to ``b`` BPM."""
+        if q <= 0:
+            return 0.0
+        if abs(b - a) < 1e-12 or math.isinf(length):
+            return q * 60.0 / a
+        k = (b - a) / length  # bpm per QN
+        return 60.0 / k * math.log((a + k * q) / a)
+
+    def tempo_at_qn(self, qn: float) -> float:
+        for start, end, a, b in self._tempo_segments():
+            if math.isinf(end) or qn < end - 1e-12:
+                if math.isinf(end) or abs(b - a) < 1e-12:
+                    return a
+                return a + (b - a) * (qn - start) / (end - start)
+        return float(self.tempo)  # pragma: no cover - the last piece is open
+
     def qn_to_time(self, qn: float) -> float:
-        return qn * 60.0 / self.tempo
+        t = 0.0
+        for start, end, a, b in self._tempo_segments():
+            if qn <= start:
+                break
+            t += self._seg_time(min(qn, end) - start, end - start, a, b)
+        return t
+
+    def time_to_qn(self, t: float) -> float:
+        elapsed = 0.0
+        for start, end, a, b in self._tempo_segments():
+            seg_t = math.inf if math.isinf(end) else self._seg_time(end - start, end - start, a, b)
+            if t <= elapsed + seg_t + 1e-12:
+                left = t - elapsed
+                if math.isinf(end) or abs(b - a) < 1e-12:
+                    return start + left * a / 60.0
+                k = (b - a) / (end - start)
+                return start + a * (math.exp(k * left / 60.0) - 1.0) / k
+            elapsed += seg_t
+        return 0.0  # pragma: no cover - the last piece is open
 
     def bar_beat_at(self, t: float) -> tuple[int, float]:
         """TimeMap2_timeToBeats, 1-based: the bar containing ``t`` and the beat within it
         (in the meter's beat unit)."""
-        qn = t * self.tempo / 60.0
+        qn = self.time_to_qn(t)
         bar = 1
         while self.bar_start_qn(bar + 1) <= qn + 1e-9:
             bar += 1
@@ -241,11 +298,16 @@ class FakeReaperProject:
 
     def tempo_map(self) -> list[dict]:
         points = [{"time_s": 0.0, "bar": 1, "beat": 1.0, "qn": 0.0, "bpm": self.tempo,
-                   "meter": [self.ts_num, self.ts_den], "linear": False}]
-        for bar, num, den in sorted(self.meter_changes):
+                   "meter": [self.ts_num, self.ts_den], "linear": self.tempo_ramp}]
+        ramps = {bar: ramp for bar, _bpm, ramp in self.tempo_changes}
+        bars = sorted(({b for b, _n, _d in self.meter_changes}
+                       | {b for b, _bpm, _r in self.tempo_changes}) - {1})
+        for bar in bars:
             qn = self.bar_start_qn(bar)
+            num, den = self.meter_at_bar(bar)
             points.append({"time_s": self.qn_to_time(qn), "bar": bar, "beat": 1.0, "qn": qn,
-                           "bpm": self.tempo, "meter": [num, den], "linear": False})
+                           "bpm": self.tempo_at_qn(qn), "meter": [num, den],
+                           "linear": ramps.get(bar, False)})
         return points
 
     @staticmethod
@@ -410,6 +472,53 @@ def make_handlers(project: FakeReaperProject) -> dict:
         project.ts_den = int(p["denominator"])
         return {"time_signature": [project.ts_num, project.ts_den]}
 
+    def set_tempo_map(p):
+        """The bridge's set_tempo_map (spec 2026-10-27 §2): check every point first, then
+        replace (default) or add to the map, in bar order."""
+        raw = p.get("points") or []
+        if len(raw) > 256:
+            raise ValueError("set_tempo_map: at most 256 points per call")
+        points = []
+        for i, pt in enumerate(raw, 1):
+            bar = pt.get("bar")
+            if bar is None or float(bar) < 1 or float(bar) != int(bar):
+                raise ValueError(f"set_tempo_map: point {i} needs a whole bar of 1 or more")
+            bpm = pt.get("bpm")
+            if bpm is not None and not 0 < float(bpm) <= 960:
+                raise ValueError(f"set_tempo_map: point {i} (bar {bar}) has a bad bpm")
+            meter = pt.get("meter")
+            if meter is not None and (not 1 <= int(meter[0]) <= 32
+                                      or int(meter[1]) not in (1, 2, 4, 8, 16, 32, 64)):
+                raise ValueError(f"set_tempo_map: point {i} (bar {bar}) has a bad meter")
+            points.append((int(bar), None if bpm is None else float(bpm),
+                           None if meter is None else (int(meter[0]), int(meter[1])),
+                           bool(pt.get("ramp", False))))
+        points.sort(key=lambda x: x[0])
+        for a, b in zip(points, points[1:], strict=False):
+            if a[0] == b[0]:
+                raise ValueError(f"set_tempo_map: two points at bar {a[0]}; merge them into one")
+        if p.get("replace", True):
+            project.meter_changes.clear()
+            project.tempo_changes.clear()
+            project.tempo_ramp = False
+        for bar, bpm, meter, ramp in points:
+            if bar == 1:
+                if bpm is not None:
+                    project.tempo = bpm
+                if meter is not None:
+                    project.ts_num, project.ts_den = meter
+                project.tempo_ramp = ramp
+                continue
+            if meter is not None:
+                project.meter_changes = [m for m in project.meter_changes if m[0] != bar]
+                project.meter_changes.append((bar, *meter))
+            here = project.tempo_at_qn(project.bar_start_qn(bar)) if bpm is None else bpm
+            project.tempo_changes = [t for t in project.tempo_changes if t[0] != bar]
+            project.tempo_changes.append((bar, here, ramp))
+        project.meter_changes.sort()
+        project.tempo_changes.sort()
+        return {"tempo_map": project.tempo_map()}
+
     def play_stop_record(p):
         states = {"play": 1, "stop": 0, "record": 5}
         cmd = p["command"]
@@ -565,6 +674,8 @@ def make_handlers(project: FakeReaperProject) -> dict:
         at_s = float(p.get("at_s") or 0.0)
         prefix = p.get("name_prefix") or ""
         fade_out_s = float(p.get("fade_out_s") or 0.0)
+        # track (spec 2026-10-27 §3): put the items on an existing track instead of new ones.
+        dest = project.resolve_track(p["track"]) if p.get("track") is not None else None
         desc = f"Orpheus: import {len(files)} audio files"
         # ONE undo block around the WHOLE import — opened after the empty-list guard
         # (which errors before any project mutation), closed in every path below.
@@ -576,7 +687,7 @@ def make_handlers(project: FakeReaperProject) -> dict:
                 try:
                     length_s = _source_length_s(file)
                     name = f"{prefix}{Path(file).stem}"
-                    tr = FakeTrack(guid=project._next_guid(), name=name)
+                    tr = dest or FakeTrack(guid=project._next_guid(), name=name)
                     tr.items.append(
                         FakeMediaItem(
                             source_file=str(file),
@@ -590,7 +701,8 @@ def make_handlers(project: FakeReaperProject) -> dict:
                             fade_out=min(fade_out_s, length_s) if fade_out_s > 0 else 0.0,
                         )
                     )
-                    project.tracks.append(tr)  # append at the end
+                    if dest is None:
+                        project.tracks.append(tr)  # append at the end
                     imported.append(
                         {"file": str(file), "track_guid": tr.guid, "length_s": length_s}
                     )
@@ -1169,7 +1281,8 @@ def make_handlers(project: FakeReaperProject) -> dict:
         bar = int(bar)
         qn = project.bar_start_qn(bar)
         num, den = project.meter_at_bar(bar)
-        return {"bar": bar, "time_s": project.qn_to_time(qn), "qn": qn, "bpm": project.tempo,
+        return {"bar": bar, "time_s": project.qn_to_time(qn), "qn": qn,
+                "bpm": project.tempo_at_qn(qn),
                 "meter": [num, den]}
 
     handlers = {
@@ -1178,6 +1291,7 @@ def make_handlers(project: FakeReaperProject) -> dict:
         "list_tracks": list_tracks,
         "set_tempo": set_tempo,
         "set_time_signature": set_time_signature,
+        "set_tempo_map": set_tempo_map,
         "play_stop_record": play_stop_record,
         "create_track": create_track,
         "create_midi_item": create_midi_item,

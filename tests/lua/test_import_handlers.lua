@@ -390,5 +390,31 @@ reset()
 call("import_audio_files", { files = { "C:/stems/vocals.wav" } })
 ok(not called("SetMediaItemInfo_Value:D_FADEOUTLEN"), "no fade is set unless asked")
 
+-- --------------------------------------------------------------------------- --
+-- 11. track (spec 2026-10-27 §3): the item goes onto an EXISTING track, so a sketch that splits
+--     at tempo changes keeps its takes on one track. No track is created, renamed or deleted.
+-- --------------------------------------------------------------------------- --
+reset()
+local first = call("import_audio_files", { files = { "C:/stems/vocals.wav" }, at_s = 0.0,
+  name_prefix = "SKETCH " })
+local guid = first.result.imported[1].track_guid
+local r11 = call("import_audio_files", { files = { "C:/stems/drums.wav" }, at_s = 30.0,
+  name_prefix = "SKETCH ", track = guid })
+eq(r11.ok, true, "import onto an existing track ok")
+eq(#proj.tracks, 1, "no new track")
+eq(proj.tracks[1].name, "SKETCH vocals", "the existing track keeps its name")
+eq(#proj.tracks[1].items, 2, "the second item is on the same track")
+approx(proj.tracks[1].items[2].pos, 30.0, "at its own time")
+eq(r11.result.imported[1].track_guid, guid, "reports the same track")
+eq(proj.tracks[1].items[2].takes[1].name, "SKETCH drums", "the take is named after its file")
+local r11b = call("import_audio_files", { files = { "C:/stems/drums.wav" }, track = "Nope" })
+eq(r11b.ok, false, "an unknown track is refused")
+eq(#proj.tracks[1].items, 2, "nothing added for an unknown track")
+proj.fail_add_item_for = "SKETCH vocals"
+local r11c = call("import_audio_files", { files = { "C:/stems/drums.wav" }, track = guid })
+eq(#r11c.result.failed, 1, "a refused item is reported")
+eq(#proj.tracks, 1, "and the existing track is never deleted")
+proj.fail_add_item_for = nil
+
 print(string.format("lua import handlers: %d passed, %d failed", passed, failed_count))
 os.exit(failed_count == 0 and 0 or 1)

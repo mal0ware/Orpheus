@@ -904,7 +904,7 @@ end
 -- Import ONE file as a new appended track carrying one media item at at_s. Raises (via
 -- err) on ANY failure so the caller records it under `failed` and continues with the
 -- remaining files — a nil/zero-length source is a reported error, never a silent skip.
-local function import_one_audio_file(file, at_s, prefix, fade_out_s)
+local function import_one_audio_file(file, at_s, prefix, fade_out_s, dest_tr)
   -- Create + validate the source BEFORE touching the project, so an unreadable path
   -- leaves NO stray empty track behind (same "fail before any state mutation" rule
   -- render_track_region follows). Note this reorders the create-track/create-source
@@ -925,15 +925,21 @@ local function import_one_audio_file(file, at_s, prefix, fade_out_s)
     err("audio file is empty or not a readable audio source: " .. tostring(file))
   end
 
-  local count = reaper.CountTracks(0)
-  reaper.InsertTrackAtIndex(count, true)   -- append at the end
-  local tr = reaper.GetTrack(0, count)
+  -- dest_tr (spec 2026-10-27 §3): an existing track to put the item on, so the takes of a
+  -- sketch that splits at tempo changes share one track. That track is never renamed or deleted.
+  local tr, created = dest_tr, false
   if not tr then
-    if reaper.PCM_Source_Destroy then reaper.PCM_Source_Destroy(src) end
-    err("could not create a track for: " .. tostring(file))
+    local count = reaper.CountTracks(0)
+    reaper.InsertTrackAtIndex(count, true)   -- append at the end
+    tr = reaper.GetTrack(0, count)
+    if not tr then
+      if reaper.PCM_Source_Destroy then reaper.PCM_Source_Destroy(src) end
+      err("could not create a track for: " .. tostring(file))
+    end
+    created = true
   end
   local name = tostring(prefix or "") .. basename_sans_ext(file)
-  reaper.GetSetMediaTrackInfo_String(tr, "P_NAME", name, true)
+  if created then reaper.GetSetMediaTrackInfo_String(tr, "P_NAME", name, true) end
 
   local item = reaper.AddMediaItemToTrack(tr)
   if not item then
@@ -941,13 +947,14 @@ local function import_one_audio_file(file, at_s, prefix, fade_out_s)
     -- empty track for a failed file" invariant) — and src is still ours to release since
     -- SetMediaItemTake_Source below is what hands ownership to a take.
     if reaper.PCM_Source_Destroy then reaper.PCM_Source_Destroy(src) end
-    if reaper.DeleteTrack then reaper.DeleteTrack(tr) end
+    if created and reaper.DeleteTrack then reaper.DeleteTrack(tr) end
     err("could not create a media item for: " .. tostring(file))
   end
   local take = reaper.AddTakeToMediaItem(item)
   if not take then
     if reaper.PCM_Source_Destroy then reaper.PCM_Source_Destroy(src) end
-    if reaper.DeleteTrack then reaper.DeleteTrack(tr) end
+    if created and reaper.DeleteTrack then reaper.DeleteTrack(tr) end
+    if not created and reaper.DeleteTrackMediaItem then reaper.DeleteTrackMediaItem(tr, item) end
     err("could not create a take for: " .. tostring(file))
   end
   -- The take takes OWNERSHIP of src from here on — do not PCM_Source_Destroy it below.
@@ -982,6 +989,12 @@ HANDLERS.import_audio_files = function(p)
   local at_s = tonumber(p.at_s) or 0.0
   local prefix = p.name_prefix or ""
   local fade_out_s = tonumber(p.fade_out_s)
+  local dest_tr = nil
+  if p.track ~= nil and p.track ~= json.null then
+    local tr, terr = resolve_track(p.track)
+    if not tr then err("import_audio_files: " .. tostring(terr)) end
+    dest_tr = tr
+  end
   local desc = string.format("Orpheus: import %d audio files", #files)
 
   -- verify live: Undo_BeginBlock/Undo_EndBlock(desc, -1) nesting. The bridge dispatches
@@ -994,7 +1007,7 @@ HANDLERS.import_audio_files = function(p)
   -- undo block still open. Per-file failures are caught one level in and recorded.
   local ok_all, loop_err = pcall(function()
     for _, file in ipairs(files) do
-      local one_ok, one = pcall(import_one_audio_file, file, at_s, prefix, fade_out_s)
+      local one_ok, one = pcall(import_one_audio_file, file, at_s, prefix, fade_out_s, dest_tr)
       if one_ok then
         imported[#imported + 1] = one
       else
@@ -1686,6 +1699,95 @@ HANDLERS.get_bar_time = function(p)
     bar = bar, time_s = t, qn = qn, bpm = bpm,
     meter = { (num and num > 0) and num or 4, (den and den > 0) and den or 4 },
   }
+end
+
+-- set_tempo_map (spec 2026-10-27 §2): tempo and time-signature changes at bar lines, so a song
+-- can have a 6/8 bridge, a slower intro or an outro that slows down. Points are written in bar
+-- order by MEASURE position (timepos -1, measurepos bar-1, beatpos 0), so each lands on its bar
+-- on the map as built so far. A point without bpm keeps the tempo in force at its bar; a point
+-- without a meter inherits (0/0). ramp = REAPER's linear flag: the tempo glides from this point
+-- to the next one. replace (default) deletes every existing marker first, keeping bar 1's tempo
+-- and meter unless a point at bar 1 sets them. One undo block.
+-- verify live: measure-position placement, deleting markers from the end, the linear ramp.
+local MAX_TEMPO_POINTS = 256
+local METER_DENOMINATORS = { [1] = true, [2] = true, [4] = true, [8] = true, [16] = true,
+  [32] = true, [64] = true }
+
+local function tempo_points(raw)
+  if type(raw) ~= "table" then err("set_tempo_map: points must be a list") end
+  if #raw > MAX_TEMPO_POINTS then
+    err(string.format("set_tempo_map: at most %d points per call, got %d", MAX_TEMPO_POINTS, #raw))
+  end
+  local list = {}
+  for i, pt in ipairs(raw) do
+    local bar = tonumber(pt.bar)
+    if not bar or bar < 1 or bar ~= math.floor(bar) then
+      err(string.format("set_tempo_map: point %d needs a whole bar of 1 or more", i))
+    end
+    local bpm = nil
+    if pt.bpm ~= nil and pt.bpm ~= json.null then
+      bpm = tonumber(pt.bpm)
+      if not bpm or bpm <= 0 or bpm > 960 then
+        err(string.format("set_tempo_map: point %d (bar %d) has a bad bpm", i, bar))
+      end
+    end
+    local num, den = 0, 0
+    if pt.meter ~= nil and pt.meter ~= json.null then
+      num, den = tonumber(pt.meter[1]), tonumber(pt.meter[2])
+      if not num or num < 1 or num > 32 or num ~= math.floor(num) or not METER_DENOMINATORS[den] then
+        err(string.format("set_tempo_map: point %d (bar %d) has a bad meter", i, bar))
+      end
+    end
+    list[#list + 1] = { bar = bar, bpm = bpm, num = num, den = den, ramp = pt.ramp == true }
+  end
+  table.sort(list, function(a, b) return a.bar < b.bar end)
+  for i = 2, #list do
+    if list[i].bar == list[i - 1].bar then
+      err(string.format("set_tempo_map: two points at bar %d; merge them into one", list[i].bar))
+    end
+  end
+  return list
+end
+
+HANDLERS.set_tempo_map = function(p)
+  local list = tempo_points(p.points or {})
+  local replace = p.replace ~= false
+  -- bar 1's tempo and meter before anything is removed
+  local num0, den0, bpm0 = reaper.TimeMap_GetTimeSigAtTime(0, 0.0)
+  num0 = (num0 and num0 > 0) and num0 or 4
+  den0 = (den0 and den0 > 0) and den0 or 4
+  bpm0 = bpm0 or reaper.Master_GetTempo()
+
+  reaper.Undo_BeginBlock()
+  local ok, e = pcall(function()
+    if replace then
+      for i = reaper.CountTempoTimeSigMarkers(0) - 1, 0, -1 do
+        reaper.DeleteTempoTimeSigMarker(0, i)
+      end
+      if not (list[1] and list[1].bar == 1) then
+        reaper.SetTempoTimeSigMarker(0, -1, 0.0, -1, -1, bpm0, num0, den0, false)
+      end
+    end
+    for _, pt in ipairs(list) do
+      if pt.bar == 1 then
+        -- bar 1 by time 0, like set_time_signature: a full meter, never 0/0
+        local n = pt.num > 0 and pt.num or num0
+        local d = pt.den > 0 and pt.den or den0
+        reaper.SetTempoTimeSigMarker(0, -1, 0.0, -1, -1, pt.bpm or bpm0, n, d, pt.ramp)
+      else
+        local bpm = pt.bpm
+        if not bpm then
+          local _, _, here = reaper.TimeMap_GetTimeSigAtTime(0, reaper.TimeMap2_beatsToTime(0, 0, pt.bar - 1))
+          bpm = here or bpm0
+        end
+        reaper.SetTempoTimeSigMarker(0, -1, -1, pt.bar - 1, 0, bpm, pt.num, pt.den, pt.ramp)
+      end
+    end
+    if reaper.UpdateTimeline then reaper.UpdateTimeline() end
+  end)
+  reaper.Undo_EndBlock("Orpheus: set tempo map", -1)
+  if not ok then err(tostring(e)) end
+  return { tempo_map = read_tempo_map() }
 end
 
 HANDLERS.get_project_snapshot = function(_)

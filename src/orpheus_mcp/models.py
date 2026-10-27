@@ -14,7 +14,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 # --------------------------------------------------------------------------- #
 # Musical primitives
@@ -550,6 +550,15 @@ SectionLabel = Literal[
 ]
 
 
+def _check_meter(v: tuple[int, int] | None) -> tuple[int, int] | None:
+    """A meter REAPER can write: 1-32 beats over a power of two up to 64."""
+    if v is not None:
+        num, den = v
+        if not 1 <= num <= 32 or den not in (1, 2, 4, 8, 16, 32, 64):
+            raise ValueError(f"meter {num}/{den}: 1-32 beats over 1, 2, 4, 8, 16, 32 or 64")
+    return v
+
+
 class ChordEvent(BaseModel):
     """A chord on the section's timeline. ``beats`` may run past the bar (a held chord)."""
 
@@ -589,6 +598,33 @@ class LeadSheetSection(BaseModel):
     riff_to_ins: bool = False  # send this section's riff to YuE2's instrument line
     notes: list[str] = Field(default_factory=list)  # free text kept from the chart ("stop")
     rationale: str | None = None
+    # Spec 2026-10-27 §3: a section can change meter, tempo and key. Unset carries over from the
+    # section before (the first section uses the sheet's own values).
+    meter: tuple[int, int] | None = None
+    tempo_bpm: float | None = Field(default=None, gt=0, le=960)
+    ramp_to_bpm: float | None = Field(default=None, gt=0, le=960)  # glide to this by the end
+    key: str | None = None
+    mode: Literal["major", "minor"] | None = None
+
+    @field_validator("meter")
+    @classmethod
+    def _meter_ok(cls, v: tuple[int, int] | None) -> tuple[int, int] | None:
+        return _check_meter(v)
+
+
+class TempoChange(BaseModel):
+    """One point on REAPER's tempo map (spec 2026-10-27 §2): at a bar line, a tempo, a meter,
+    or both. ``ramp`` glides the tempo from here to the next point's."""
+
+    bar: int = Field(ge=1)
+    bpm: float | None = Field(default=None, gt=0, le=960)
+    meter: tuple[int, int] | None = None
+    ramp: bool = False
+
+    @field_validator("meter")
+    @classmethod
+    def _meter_ok(cls, v: tuple[int, int] | None) -> tuple[int, int] | None:
+        return _check_meter(v)
 
 
 class LeadSheet(BaseModel):
