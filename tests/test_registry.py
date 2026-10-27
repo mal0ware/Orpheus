@@ -49,6 +49,10 @@ IMPLEMENTED = {
     "add_instrument",
     "install_sound_pack",
     "load_sound_pack_instrument",
+    # instruments: the public-domain library (spec 2026-10-27 §5)
+    "find_instrument",
+    "fetch_instrument",
+    "load_library_instrument",
     # theory (M2)
     "get_scale_notes",
     "suggest_chord_progression",
@@ -98,6 +102,10 @@ IMPLEMENTED = {
     "add_fx_by_name",
     "set_fx_param",
     "get_fx_params",
+    # recipes: named effect chains and Orpheus's own JSFX (spec 2026-10-27 §5)
+    "list_effect_recipes",
+    "apply_effect_recipe",
+    "install_orpheus_jsfx",
 }
 
 
