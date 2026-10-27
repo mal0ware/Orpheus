@@ -39,6 +39,7 @@ def test_real_manifest_is_cc0_pinned_and_complete():
         assert any(re.match(r"(LICENSE|README|Readme|readme)", Path(p).name) for p in paths)
         for f in inst["files"]:
             assert re.fullmatch(r"[0-9a-f]{40}", f["git_sha1"]) and f["size"] > 0
+            assert ".." not in Path(f["path"]).parts and not f["path"].startswith("/")
         assert inst["size_bytes"] == library.instrument_size(inst)
         assert inst["role"] and inst["tags"] and inst["zones"] > 0
 
@@ -157,6 +158,16 @@ def test_fetch_replaces_a_corrupt_local_file_and_reports_download_errors(tmp_pat
     assert (dest / "C4.flac").read_bytes() == b"C4"
     assert got["failed"] == [{"path": "samples/E4.flac",
                               "error": "download failed: connection reset"}]
+
+
+def test_fetch_never_writes_outside_the_instrument_folder(tmp_path):
+    files = {"Bells.sfz": SFZ.encode(), "../escape.txt": b"x"}
+    manifest, served = _manifest(files)
+    got = library.fetch_instrument("bells", tmp_path / "lib", fetch=served.__getitem__,
+                                   manifest=manifest)
+    assert got["failed"] == [{"path": "../escape.txt",
+                              "error": "path leaves the instrument folder"}]
+    assert not (tmp_path / "lib" / "escape.txt").exists()
 
 
 def test_describe_gives_what_the_owner_needs_to_say_yes(tmp_path):

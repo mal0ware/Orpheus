@@ -147,7 +147,11 @@ def fetch_instrument(
     downloaded = kept = 0
     failed: list[dict] = []
     for spec in inst["files"]:
-        dest = base / spec["path"]
+        rel = Path(spec["path"])
+        if rel.is_absolute() or ".." in rel.parts:  # every file stays inside <library>/<id>
+            failed.append({"path": spec["path"], "error": "path leaves the instrument folder"})
+            continue
+        dest = base / rel
         if _file_ok(dest, spec, full_check=True):
             kept += 1
             continue
