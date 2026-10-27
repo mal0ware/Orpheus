@@ -61,6 +61,8 @@ It also reads your own project's MIDI for key, harmony and groove (`build_projec
 - `project_changes`: what changed since the last check, in plain words ("Track 'Gtr' renamed
   to 'Gtr DI'", "New MIDI item on 'Bass' at bar 9"), kept per project across restarts.
 - Anything placed "at bar N" follows REAPER's own tempo and meter map.
+- `set_tempo_map`: tempo and time-signature changes at any bar, including tempo that glides
+  from one change to the next (a slow-down), in one undo step.
 - `get_connection_status` reports which project is open (heartbeat v2).
 
 These are tested against the fake and the Lua suite; the live check in REAPER is still owed.
@@ -115,6 +117,11 @@ YuE2. With the optional YuE2 backend switched on (below), `render_sketch` sings 
 and puts the take on a new `SKETCH (YuE2)` track at the section's bar, so you can hear the idea
 over the arrangement before you record it.
 
+A section can change the song's meter, tempo or key (a 6/8 bridge, a final chorus up a step, an
+outro that slows down with `ramp_to_bpm`). `arrange_lead_sheet` writes those changes into
+REAPER's tempo map. YuE2 sings meter and key changes inside one score; a score has one tempo, so
+where the tempo changes the sketch is sung in parts, all on the take's one track.
+
 ## What it won't do
 
 - Fetch, rip or capture music you don't own. Analysis runs only on files you give it.
@@ -153,6 +160,22 @@ render and peaks near 6–7 GB of VRAM; Orpheus's own GPU work waits while it ru
 keeps playing past your last bar, so a sketch stops 4 s after it with a 2 s fade you can drag. Sketches are
 saved under `~/.orpheus/sketches/`, one folder per render with the request, the WAV, YuE2's
 replay file and its log.
+
+`render_sketch` exposes YuE2's whole request; the defaults sing exactly as before:
+
+| Option | What it does |
+|---|---|
+| `takes` (1-8) | different performances, one track each |
+| `variations` (1-4) | the same performance re-sung under new noise from its replay file (quick) |
+| `steps` | quality of the sound stage (default 32; more is slower) |
+| `guidance` | how closely YuE2 follows the lyrics and style |
+| `melody_sampling`, `sound_sampling` | temperature, top-p, top-k, repetition penalty: how adventurous each stage is |
+| `adapters` | LoRA add-ons from `yue2.cpp/adapters`, each with a strength (`list_yue2_adapters`) |
+| `compose_melody` | YuE2 writes its own tune to your lyrics; `planned_score` comes back for `import_yue2_score` |
+| `replay_of` | re-sing an earlier sketch folder with a new seed or more steps, at the same bar |
+
+Each render takes about half its length on the 3080, and there is one per part, take and
+variation.
 
 ## Settings
 

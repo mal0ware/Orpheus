@@ -17,7 +17,6 @@ import sys
 import wave
 from pathlib import Path
 
-
 PLANNED = (
     'X:1\nT:\nM:4/4\nL:1/16\nQ:1/4=92\nV: Vocal clef=treble name="Vocal Melody" snm="Vocal"\n'
     'V: Ins clef=treble name="Ins Melody" snm="Inst."\nK:Am\n% verse\nV: Vocal\n'

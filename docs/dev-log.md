@@ -4,6 +4,35 @@ A running record of what's built, what's verified, and where to pick up next. Ne
 
 ---
 
+## 2026-10-27 — Tempo and meter changes, YuE2's full request, fetching instruments (branch `feat/tempo-meter-yue2-instruments`)
+
+The first end-to-end song test ("Attention, Please": E-flat piano pop at 86 BPM, a 6/8 bridge,
+a final chorus up a step, an outro that slows to 70) found three gaps. Spec:
+[`2026-10-27-song-pipeline-abilities-design.md`](specs/2026-10-27-song-pipeline-abilities-design.md).
+
+- **Tempo and meter changes at any bar.** New bridge verb and tool `set_tempo_map` (points by
+  measure position, in bar order, replace or add, ramps via REAPER's linear flag, one undo
+  step). `import_audio_files` can put items on an existing track.
+- **Sections with their own meter, tempo (`ramp_to_bpm`) and key.** `section_settings`,
+  `tempo_map_for`; resolving, realizing and `arrange_lead_sheet` use each section's meter, and
+  arrange writes the whole map. The YuE2 export writes `M:`/`K:` changes inside the score
+  (YuE2's dialect allows them in both voices) on the finest grid any section needs.
+- **Parts.** A YuE2 score has one tempo, so `split_parts` cuts at tempo changes and after a ramp;
+  `export_yue2_score` returns `parts`, and `render_sketch` sings each part and places them all on
+  the take's track. A ramp is sung steadily and its drift is reported.
+- **YuE2's full request** in `render_sketch`: `takes`, `variations` (re-sung from the replay
+  JSON), `steps`, `guidance`, `melody_sampling` / `sound_sampling` (merged over yue2.cpp's
+  presets), `adapters` (+ `list_yue2_adapters`), `compose_melody` (YuE2 writes the tune,
+  `planned_score` returned), `replay_of`. Defaults send exactly the old request.
+- Tests: Lua tempo-map suite (69 checks) and import-onto-track checks; Python tests for the map,
+  section changes and the full sketch through the fake bridge and fake CLI.
+
+**Live checks owed (REAPER 7.83):** `set_tempo_map` placement by measure, deleting markers,
+the linear ramp's curve; a sketch in parts landing on one track; a real YuE2 render with a meter
+and key change inside the score, and with `variations` from a replay.
+
+---
+
 ## 2026-10-25 (later) — Live checks in REAPER 7.83, and the bridge starts by itself (branch `feat/bridge-autostart`)
 
 **Live checks, owner at REAPER 7.83** (every one passed):

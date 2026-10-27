@@ -94,10 +94,9 @@ def render_sketch_impl(
         for sec in chosen:
             if not sec.melody_notes:
                 warnings.append(f"no melody in {sec.name}: YuE2 has no tune to sing there")
-    options = {"steps": steps, "cfg_scale": guidance,
-               "abc_sampling": _sampling(melody_sampling),
-               "semantic_sampling": _sampling(sound_sampling),
-               "adapters": _adapters(adapters)}
+    abc_sampling = _sampling(melody_sampling)
+    semantic_sampling = _sampling(sound_sampling)
+    stacked = _adapters(adapters)
 
     score_parts = split_parts(resolved, first, stop)
     if compose_melody and len(score_parts) > 1:
@@ -138,13 +137,16 @@ def render_sketch_impl(
                         style=style_text or "", lyrics=p.score.lyrics,
                         abc="" if compose_melody else p.score.abc, cot=p.cot,
                         duration=p.duration, lm_seed=lm_seed, seed=noise,
-                        compose=compose_melody, **options)
-                elif sung[k].replay is None:
-                    warnings.append(f"take #{lm_seed} part {k + 1} wrote no replay JSON, so it "
-                                    "can't be re-sung as a variation")
-                    break
+                        compose=compose_melody, steps=steps, cfg_scale=guidance,
+                        abc_sampling=abc_sampling, semantic_sampling=semantic_sampling,
+                        adapters=stacked)
                 else:
-                    request = yue2.replay_request(sung[k].replay, seed=noise, steps=steps)
+                    replay = sung[k].replay
+                    if replay is None:
+                        warnings.append(f"take #{lm_seed} part {k + 1} wrote no replay JSON, so "
+                                        "it can't be re-sung as a variation")
+                        break
+                    request = yue2.replay_request(replay, seed=noise, steps=steps)
                 result = yue2.render(install, request, _new_dir(noise), stem,
                                      write_score=compose_melody and j == 0)
                 if j == 0:

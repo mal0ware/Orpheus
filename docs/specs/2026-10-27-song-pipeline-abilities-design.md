@@ -53,11 +53,12 @@ The bridge could read REAPER's tempo map but only write one tempo and meter at t
   both `V:` lines of a group, identical in both voices. The export writes them at the first group
   of a section whose meter or key differs from the one before. `L:` is the finest grid any section
   needs. Tempo cannot change inside a score (`Q:` is header-only), so:
-- **Takes split at tempo changes.** `render_sketch` cuts the chosen run into takes wherever the
-  tempo changes; each take is its own score at its own tempo, rendered and placed at its own bar,
-  all on the one new `SKETCH (YuE2)` track (`import_audio_files` gains an optional `track`). A
-  ramping section is sung at its start tempo, and the result says how far it drifts by its end.
-  `export_yue2_score` returns `takes` when the sheet changes tempo.
+- **Parts split at tempo changes.** `render_sketch` cuts the chosen run into parts wherever the
+  tempo changes (and after a ramping section); each part is its own score at its own tempo,
+  rendered and placed at its own bar, all on the take's one `SKETCH (YuE2)` track
+  (`import_audio_files` gains an optional `track`). A ramping section is sung at its part's
+  tempo, and the result says how far it drifts by its end. `export_yue2_score` returns `parts`
+  when the sheet changes tempo. ("Parts" because "takes" means different performances, below.)
 
 ## 4. YuE2's full request
 
@@ -70,13 +71,17 @@ The bridge could read REAPER's tempo map but only write one tempo and meter at t
 | `steps` (1-200) | `steps` | quality of the acoustic stage (default 32) |
 | `guidance` | `cfg_scale` | how closely it follows the lyrics and style (default: YuE2's own) |
 | `melody_sampling`, `sound_sampling` | `abc_sampling`, `semantic_sampling` | temperature, top-p, top-k: how adventurous each stage is |
-| `adapters` | `adapters` + `--adapters ~/.orpheus/yue2/adapters` | LoRA add-ons, each with a strength |
+| `adapters` | `adapters` + `--adapters <ORPHEUS_YUE2_DIR>/yue2.cpp/adapters` | LoRA add-ons, each with a strength; `list_yue2_adapters` lists them |
 | `compose_melody` | `abc: ""`, `cot: "full"` | YuE2 writes its own tune to the owner's lyrics and style; its planned score is saved and returned so `import_yue2_score` can bring it into REAPER as MIDI. Timing follows YuE2's plan, not the bars, and the result says so |
 | `replay_of` | `semantic_tokens` from an earlier sketch's replay JSON | re-render a take you liked with a new seed or more steps |
 
 Takes run one after another rather than as a `lm_batch_size` batch: one render peaks at about
-5.9 GB of the 3080's 10 GB, and a batch holds one KV set per song. Every take and variation gets
-its own folder under `~/.orpheus/sketches` with its request, WAV, replay JSON and log.
+5.9 GB of the 3080's 10 GB, and a batch holds one KV set per song. Variations likewise re-render
+the first render's replay JSON one at a time rather than as a `synth_batch_size` batch. Every
+part, take and variation gets its own folder under `~/.orpheus/sketches` with its request, WAV,
+replay JSON, log and a `sketch.json` saying what it was (sections, start bar, seeds), which
+`replay_of` reads to place a re-sung take. Sampling overrides are merged over yue2.cpp's
+documented presets (at the pinned commit), so a request never sends a half-filled preset.
 
 Not in this step: starting from a recording (`source_tokens`) and transcription (SheetSage2);
 both need GGUF files that are not downloaded.

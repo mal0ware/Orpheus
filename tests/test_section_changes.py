@@ -14,7 +14,7 @@ from fake_reaper import FakeReaperBridge, FakeReaperProject, make_handlers
 from orpheus_mcp.bridge.client import BridgeClient
 from orpheus_mcp.models import LeadSheet, LeadSheetSection
 from orpheus_mcp.notation.leadsheet import resolve_lead_sheet, section_settings, tempo_map_for
-from orpheus_mcp.notation.yue2_abc import export_yue2, split_parts, part_sheet
+from orpheus_mcp.notation.yue2_abc import export_yue2, part_sheet, split_parts
 from orpheus_mcp.notation.yue2_check import check_yue2_abc
 from orpheus_mcp.tools.leadsheet import arrange_lead_sheet_impl, export_yue2_score_impl
 

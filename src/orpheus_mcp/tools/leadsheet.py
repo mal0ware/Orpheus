@@ -26,7 +26,6 @@ def arrange_lead_sheet_impl(bridge, sheet: LeadSheet) -> dict:
     melody / drums on shared tracks. Instruments load only on tracks this call creates."""
     from orpheus_mcp.instruments import choose_instrument, load_instrument
     from orpheus_mcp.tools.compose import _write_notes
-
     from orpheus_mcp.tools.transport import tempo_points
 
     sheet, warnings = resolve_lead_sheet(sheet)
@@ -78,11 +77,11 @@ def arrange_lead_sheet_impl(bridge, sheet: LeadSheet) -> dict:
 
 
 def export_yue2_score_impl(lead_sheet: LeadSheet) -> dict:
-    from orpheus_mcp.notation.yue2_abc import export_yue2, split_parts, part_sheet
+    from orpheus_mcp.notation.yue2_abc import export_yue2, part_sheet, split_parts
 
     resolved, warnings = resolve_lead_sheet(lead_sheet)
     parts = split_parts(resolved)
-    outs = []
+    outs: list[dict] = []
     for part in parts:
         out = export_yue2(part_sheet(resolved, part))
         errors = _check(out.abc)
