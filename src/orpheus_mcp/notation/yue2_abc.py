@@ -300,7 +300,7 @@ def export_yue2(sheet: LeadSheet) -> Yue2Export:
     Sections may change meter and key (spec 2026-10-27 §3): the change is written as ``M:`` /
     ``K:`` lines after both ``V:`` lines of the section's first group, as YuE2's dialect allows.
     ``L:`` is the finest grid any section needs. Tempo is the score's one ``Q:`` (the first
-    section's); a sheet that changes tempo is warned about here and split by ``split_takes``."""
+    section's); a sheet that changes tempo is warned about here and split by ``split_parts``."""
     warnings: list[str] = []
     settings = section_settings(sheet)
     if not settings:  # nothing to sing; keep the header valid for the checker to report on
@@ -308,9 +308,10 @@ def export_yue2(sheet: LeadSheet) -> Yue2Export:
                                     float(sheet.tempo_bpm), float(sheet.tempo_bpm), False,
                                     sheet.key, sheet.mode)]
     first = settings[0]
-    if len({round(st.tempo_bpm) for st in settings}) > 1 or any(st.ramp for st in settings):
+    if (len({round(st.tempo_bpm) for st in settings}) > 1
+            or any(st.ramp for st in settings[:-1])):
         warnings.append("the sheet changes tempo, but a YuE2 score has one tempo "
-                        f"({round(first.tempo_bpm)} BPM here); split it into takes "
+                        f"({round(first.tempo_bpm)} BPM here); split it into parts "
                         "(render_sketch does)")
     den = max(_grid(st.meter) for st in settings)
     upq = den // 4
@@ -390,19 +391,19 @@ def export_yue2(sheet: LeadSheet) -> Yue2Export:
                       warnings=warnings)
 
 
-# --------------------------------------------------------------------------- takes
+# --------------------------------------------------------------------------- parts
 
 
 @dataclass(frozen=True)
-class Take:
-    """A run of sections YuE2 can sing as one score: one tempo (spec 2026-10-27 §3)."""
+class ScorePart:
+    """A run of sections YuE2 can sing as one score, at one tempo (spec 2026-10-27 §3)."""
 
     first: int  # index of its first section in the sheet
     stop: int  # one past its last section
     start_bar: int
     tempo_bpm: float
     sections: list[str]
-    drift_s: float = 0.0  # how far the take ends from REAPER's grid (a ramping last section)
+    drift_s: float = 0.0  # how far the part ends from REAPER's grid (a ramping last section)
     note: str | None = None
 
 
@@ -415,12 +416,12 @@ def _ramp_seconds(quarters: float, a: float, b: float) -> float:
     return 60.0 / k * math.log(b / a)
 
 
-def split_takes(sheet: LeadSheet, first: int = 0, stop: int | None = None) -> list[Take]:
-    """Cut sections ``first:stop`` into takes wherever the tempo changes, since a YuE2 score
-    has one tempo. A ramping section ends its take: it is sung at the take's tempo, and the
-    take says how far it drifts from REAPER's slowing (or speeding) grid by its end."""
+def split_parts(sheet: LeadSheet, first: int = 0, stop: int | None = None) -> list[ScorePart]:
+    """Cut sections ``first:stop`` into parts wherever the tempo changes, since a YuE2 score
+    has one tempo. A ramping section ends its part: it is sung at the part's tempo, and the
+    part says how far it drifts from REAPER's slowing (or speeding) grid by its end."""
     settings = section_settings(sheet)[first:stop]
-    takes: list[Take] = []
+    parts: list[ScorePart] = []
     run: list[SectionSettings] = []
 
     def close() -> None:
@@ -434,8 +435,8 @@ def split_takes(sheet: LeadSheet, first: int = 0, stop: int | None = None) -> li
             ahead = "ahead of" if drift < 0 else "behind"
             note = (f"{last.name} glides from {last.tempo_bpm:g} to {last.end_bpm:g} BPM in "
                     f"REAPER, but YuE2 sings it at a steady {round(tempo)} BPM: by its end the "
-                    f"take is about {abs(drift):.1f} s {ahead} the bars")
-        takes.append(Take(run[0].index, last.index + 1, run[0].start_bar, tempo,
+                    f"part is about {abs(drift):.1f} s {ahead} the bars")
+        parts.append(ScorePart(run[0].index, last.index + 1, run[0].start_bar, tempo,
                           [st.name for st in run], round(drift, 3), note))
 
     for st in settings:
@@ -445,12 +446,12 @@ def split_takes(sheet: LeadSheet, first: int = 0, stop: int | None = None) -> li
         run.append(st)
     if run:
         close()
-    return takes
+    return parts
 
 
-def take_sheet(sheet: LeadSheet, take: Take) -> LeadSheet:
-    """The take's sections as a sheet of their own, starting in the take's meter, tempo and key."""
-    st = section_settings(sheet)[take.first]
+def part_sheet(sheet: LeadSheet, part: ScorePart) -> LeadSheet:
+    """The part's sections as a sheet of their own, starting in its meter, tempo and key."""
+    st = section_settings(sheet)[part.first]
     return sheet.model_copy(update={
-        "sections": sheet.sections[take.first:take.stop], "tempo_bpm": take.tempo_bpm,
+        "sections": sheet.sections[part.first:part.stop], "tempo_bpm": part.tempo_bpm,
         "meter": st.meter, "key": st.key, "mode": st.mode})

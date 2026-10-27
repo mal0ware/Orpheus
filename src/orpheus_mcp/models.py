@@ -612,6 +612,23 @@ class LeadSheetSection(BaseModel):
         return _check_meter(v)
 
 
+class YueSampling(BaseModel):
+    """How adventurous one YuE2 stage is (spec 2026-10-27 §4). Unset fields keep YuE2's own
+    preset values."""
+
+    temperature: float | None = Field(default=None, ge=0, le=5)
+    top_p: float | None = Field(default=None, gt=0, le=1)
+    top_k: int | None = Field(default=None, ge=1, le=1000)
+    repetition_penalty: float | None = Field(default=None, gt=0, le=5)
+
+
+class YueAdapter(BaseModel):
+    """A LoRA add-on from yue2.cpp's adapters folder, stacked at its own strength."""
+
+    name: str = Field(min_length=1)
+    scale: float = Field(default=1.0, ge=0, le=2)
+
+
 class TempoChange(BaseModel):
     """One point on REAPER's tempo map (spec 2026-10-27 §2): at a bar line, a tempo, a meter,
     or both. ``ramp`` glides the tempo from here to the next point's."""

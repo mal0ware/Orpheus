@@ -28,6 +28,16 @@ REQUEST_NAME = "request.json"
 LOG_NAME = "yue-synth.log"
 SETUP_DOC = "docs/pins/2026-10-yue2-backend.md"
 
+# yue2.cpp's documented sampling presets (docs/ARCHITECTURE.md, "Request JSON reference", at the
+# pinned master 8af0174). A partial override from the owner is merged over these, so a request
+# never sends a half-filled preset.
+ABC_SAMPLING_DEFAULTS = {"temperature": 0.7, "top_p": 0.9, "top_k": 30,
+                         "repetition_penalty": 1.005, "penalty_window": 100, "min_tokens": 32,
+                         "max_tokens": 4096}
+SEMANTIC_SAMPLING_DEFAULTS = {"temperature": 1.0, "top_p": 0.95, "top_k": 100,
+                              "repetition_penalty": 1.2, "penalty_window": 50, "min_tokens": 200,
+                              "max_tokens": 9000}
+
 _TRUNCATED = re.compile(r"^\[AR\] Semantic song \d+: \d+ tokens \(truncated\)", re.M)
 _DONE = re.compile(r"^\[Synth\] Done: ([\d.]+) s of audio, seeds (-?\d+) and (-?\d+)", re.M)
 _FATAL = re.compile(r"^.*FATAL.*$", re.M)
@@ -95,22 +105,98 @@ def find_install(root: Path | None = None) -> Yue2Install:
     return Yue2Install(command=[str(exe)], model=model, vae=vae, bin_dir=exe.parent)
 
 
+def adapters_dir(root: Path | None = None) -> Path:
+    """Where yue2.cpp looks for LoRA adapters: ``<ORPHEUS_YUE2_DIR>/yue2.cpp/adapters``."""
+    return (root or yue2_dir()) / "yue2.cpp" / "adapters"
+
+
+def list_adapters(root: Path | None = None) -> list[str]:
+    """Adapter names a request can stack: ``.safetensors`` files, and folders holding one next
+    to an ``adapter_config.json`` (yue2.cpp's adapters/README.md)."""
+    folder = adapters_dir(root)
+    if not folder.is_dir():
+        return []
+    names = [f.name for f in folder.glob("*.safetensors") if f.is_file()]
+    names += [d.name for d in folder.iterdir()
+              if d.is_dir() and (d / "adapter_config.json").is_file()]
+    return sorted(names)
+
+
+def _sampling(given: dict | None, defaults: dict) -> dict | None:
+    if not given:
+        return None
+    unknown = set(given) - set(defaults)
+    if unknown:
+        raise ValueError(f"unknown sampling field(s) {', '.join(sorted(unknown))}; "
+                         f"YuE2 takes {', '.join(defaults)}")
+    return {**defaults, **{k: v for k, v in given.items() if v is not None}}
+
+
 def build_request(*, style: str, lyrics: str, abc: str, cot: str, duration: float,
-                  lm_seed: int, seed: int) -> dict:
-    """The request JSON for one sketch. Only the owner's own score is ever rendered, so
-    ``abc`` must be present and ``cot`` is ``full`` or ``melody``; seeds are explicit so the
-    sketch can be named and replayed."""
-    if cot not in ("full", "melody"):
-        raise ValueError(f"cot must be 'full' or 'melody' for a scored sketch, not {cot!r}")
-    if not abc.strip():
-        raise ValueError("a sketch needs the lead sheet's score (abc)")
+                  lm_seed: int, seed: int, compose: bool = False, steps: int | None = None,
+                  cfg_scale: float | None = None, abc_sampling: dict | None = None,
+                  semantic_sampling: dict | None = None,
+                  adapters: list[dict] | None = None) -> dict:
+    """The request JSON for one sketch. A sketch sings the owner's own score (``abc`` present,
+    ``cot`` ``full`` or ``melody``), or with ``compose`` lets YuE2 write the tune to the owner's
+    lyrics (empty ``abc``, ``cot`` ``full``; spec 2026-10-27 §4). Seeds are explicit so the
+    sketch can be named and replayed. The other fields are sent only when given, so a default
+    sketch is exactly the request it always was."""
+    if compose:
+        if abc.strip():
+            raise ValueError("compose lets YuE2 write the score, so abc must be empty")
+        if cot != "full":
+            raise ValueError("compose needs cot 'full' (YuE2 writes a chord-annotated score)")
+        if not lyrics.strip():
+            raise ValueError("compose needs lyrics for YuE2 to set to music")
+    else:
+        if cot not in ("full", "melody"):
+            raise ValueError(f"cot must be 'full' or 'melody' for a scored sketch, not {cot!r}")
+        if not abc.strip():
+            raise ValueError("a sketch needs the lead sheet's score (abc)")
     if duration <= 0:
         raise ValueError("duration must be positive")
     if lm_seed < 0 or seed < 0:
         raise ValueError("seeds must be explicit (0 or more)")
-    return {"style": style, "lyrics": lyrics, "abc": abc, "cot": cot,
-            "duration": float(duration), "lm_seed": int(lm_seed), "seed": int(seed),
-            "output_format": "wav24"}
+    request: dict = {"style": style, "lyrics": lyrics, "abc": abc, "cot": cot,
+                     "duration": float(duration), "lm_seed": int(lm_seed), "seed": int(seed),
+                     "output_format": "wav24"}
+    if steps is not None:
+        if not 1 <= steps <= 200:
+            raise ValueError("steps must be 1 to 200")
+        request["steps"] = int(steps)
+    if cfg_scale is not None:
+        if not 0 < cfg_scale <= 10:
+            raise ValueError("guidance (cfg_scale) must be above 0 and at most 10")
+        request["cfg_scale"] = float(cfg_scale)
+    for name, given, defaults in (("abc_sampling", abc_sampling, ABC_SAMPLING_DEFAULTS),
+                                  ("semantic_sampling", semantic_sampling,
+                                   SEMANTIC_SAMPLING_DEFAULTS)):
+        merged = _sampling(given, defaults)
+        if merged is not None:
+            request[name] = merged
+    if adapters:
+        request["adapters"] = [{"name": str(a["name"]), "scale": float(a.get("scale", 1.0))}
+                               for a in adapters]
+    return request
+
+
+def replay_request(replay: Path, *, seed: int, steps: int | None = None) -> dict:
+    """An earlier render's replay JSON, re-rendered under a new acoustic ``seed`` (and
+    optionally more ``steps``). It carries the semantic stream, so YuE2 skips the planning
+    stages and sings the same performance (yue2.cpp: ``semantic_tokens``)."""
+    data = json.loads(Path(replay).read_text(encoding="utf-8"))
+    if not str(data.get("semantic_tokens") or "").strip():
+        raise ValueError(f"{replay} has no semantic_tokens, so it can't be re-sung")
+    if seed < 0:
+        raise ValueError("seeds must be explicit (0 or more)")
+    data["seed"] = int(seed)
+    data["output_format"] = "wav24"
+    if steps is not None:
+        if not 1 <= steps <= 200:
+            raise ValueError("steps must be 1 to 200")
+        data["steps"] = int(steps)
+    return data
 
 
 @dataclass(frozen=True)
@@ -124,13 +210,17 @@ class RenderResult:
     truncated: bool
     lm_seed: int
     seed: int
+    score: Path | None = None  # the score YuE2 planned (compose renders)
 
 
 def render(install: Yue2Install, request: dict, out_dir: Path, stem: str, *,
-           timeout: float | None = None) -> RenderResult:
+           timeout: float | None = None, adapters: Path | None = None,
+           write_score: bool = False) -> RenderResult:
     """Run yue-synth once: ``out_dir/request.json`` in, ``out_dir/<stem>.wav`` and its replay
-    ``<stem>.json`` out, the whole log kept as ``yue-synth.log``. Holds Orpheus's GPU
-    semaphore for the run so its own GPU stages wait."""
+    ``<stem>.json`` out, the whole log kept as ``yue-synth.log``. A request that names LoRA
+    adapters gets ``--adapters`` (``adapters``, default ``adapters_dir()``); ``write_score``
+    also saves the score YuE2 planned as ``<stem>.score.abc``. Holds Orpheus's GPU semaphore
+    for the run so its own GPU stages wait."""
     if stem.lower() == Path(REQUEST_NAME).stem:
         raise ValueError("the output stem 'request' would overwrite request.json "
                          "(yue-synth writes <out-stem>.json)")
@@ -140,6 +230,11 @@ def render(install: Yue2Install, request: dict, out_dir: Path, stem: str, *,
     wav, log_path = out_dir / f"{stem}.wav", out_dir / LOG_NAME
     cmd = [*install.command, "--model", str(install.model), "--vae", str(install.vae),
            "--request", str(req_path), "--out", str(wav)]
+    if request.get("adapters"):
+        cmd += ["--adapters", str(adapters or adapters_dir())]
+    score_path = out_dir / f"{stem}.score.abc"
+    if write_score:
+        cmd += ["--score", str(score_path)]
     env = dict(os.environ)
     env["PATH"] = str(install.bin_dir) + os.pathsep + env.get("PATH", "")
     limit = timeout if timeout is not None else 300.0 + 3.0 * float(request["duration"])
@@ -167,8 +262,9 @@ def render(install: Yue2Install, request: dict, out_dir: Path, stem: str, *,
         wav=wav, request=req_path, replay=replay if replay.is_file() else None, log=log_path,
         render_s=render_s, audio_s=float(done.group(1)) if done else None,
         truncated=bool(_TRUNCATED.search(log)),
-        lm_seed=int(done.group(2)) if done else int(request["lm_seed"]),
-        seed=int(done.group(3)) if done else int(request["seed"]))
+        lm_seed=int(done.group(2)) if done else int(request.get("lm_seed", -1)),
+        seed=int(done.group(3)) if done else int(request["seed"]),
+        score=score_path if write_score and score_path.is_file() else None)
 
 
 def _text(value: str | bytes | None) -> str:

@@ -18,6 +18,13 @@ import wave
 from pathlib import Path
 
 
+PLANNED = (
+    'X:1\nT:\nM:4/4\nL:1/16\nQ:1/4=92\nV: Vocal clef=treble name="Vocal Melody" snm="Vocal"\n'
+    'V: Ins clef=treble name="Ins Melody" snm="Inst."\nK:Am\n% verse\nV: Vocal\n'
+    '"Am"A4c4e8|\nV: Ins\nZ|\n'
+)
+
+
 def main(argv: list[str]) -> int:
     args = dict(zip(argv[::2], argv[1::2], strict=False))
     req_path, out = Path(args["--request"]), Path(args["--out"])
@@ -55,6 +62,8 @@ def main(argv: list[str]) -> int:
         return 1
     replay = dict(request, semantic_tokens="1,2,3")
     out.with_suffix(".json").write_text(json.dumps(replay), encoding="utf-8")
+    if "--score" in args:  # the score the model planned: ours when given, else a small one
+        Path(args["--score"]).write_text(request.get("abc") or PLANNED, encoding="utf-8")
     log(f"[Synth] Done: {seconds:.1f} s of audio, seeds {request['lm_seed']} and "
         f"{request['seed']} -> {out}\n")
     return 0

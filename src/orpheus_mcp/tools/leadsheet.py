@@ -78,29 +78,29 @@ def arrange_lead_sheet_impl(bridge, sheet: LeadSheet) -> dict:
 
 
 def export_yue2_score_impl(lead_sheet: LeadSheet) -> dict:
-    from orpheus_mcp.notation.yue2_abc import export_yue2, split_takes, take_sheet
+    from orpheus_mcp.notation.yue2_abc import export_yue2, split_parts, part_sheet
 
     resolved, warnings = resolve_lead_sheet(lead_sheet)
-    takes = split_takes(resolved)
+    parts = split_parts(resolved)
     outs = []
-    for take in takes:
-        out = export_yue2(take_sheet(resolved, take))
+    for part in parts:
+        out = export_yue2(part_sheet(resolved, part))
         errors = _check(out.abc)
-        outs.append({"sections": take.sections, "start_bar": take.start_bar,
-                     "tempo_bpm": take.tempo_bpm, "abc": out.abc, "lyrics": out.lyrics,
+        outs.append({"sections": part.sections, "start_bar": part.start_bar,
+                     "tempo_bpm": part.tempo_bpm, "abc": out.abc, "lyrics": out.lyrics,
                      "sidecar": out.sidecar, "reductions": out.reductions,
-                     "warnings": out.warnings + ([take.note] if take.note else []),
+                     "warnings": out.warnings + ([part.note] if part.note else []),
                      "valid": not errors, "errors": errors})
     if len(outs) <= 1:
         out = export_yue2(resolved)
         errors = _check(out.abc)
         return {"abc": out.abc, "lyrics": out.lyrics, "style": out.style,
                 "sidecar": out.sidecar, "reductions": out.reductions,
-                "warnings": warnings + out.warnings + [t.note for t in takes if t.note],
+                "warnings": warnings + out.warnings + [p.note for p in parts if p.note],
                 "valid": not errors, "errors": errors}
-    return {"abc": None, "lyrics": None, "style": resolved.style, "takes": outs,
+    return {"abc": None, "lyrics": None, "style": resolved.style, "parts": outs,
             "warnings": warnings + [f"the sheet changes tempo, so it is {len(outs)} YuE2 "
-                                    "scores, one per take"],
+                                    "scores, one per part"],
             "valid": all(o["valid"] for o in outs),
             "errors": [e for o in outs for e in o["errors"]]}
 
@@ -144,7 +144,7 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG
         the style text, a sidecar mapping each syllable to its notes, chord simplifications,
         warnings, and Orpheus's own dialect check (``valid`` / ``errors``). Meter and key
         changes go inside the score. A YuE2 score has one tempo, so a sheet that changes tempo
-        comes back as ``takes``: one score per run of sections at one tempo, each with its
+        comes back as ``parts``: one score per run of sections at one tempo, each with its
         start bar (top-level ``abc`` is then None). Read-only."""
         return export_yue2_score_impl(lead_sheet)
 

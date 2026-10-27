@@ -1,5 +1,5 @@
 """Sections with their own meter, tempo and key (spec 2026-10-27 §3): effective settings, the
-REAPER tempo map they need, YuE2 scores that change meter and key inside, takes split at tempo
+REAPER tempo map they need, YuE2 scores that change meter and key inside, parts split at tempo
 changes, and the whole thing laid into the fake REAPER.
 
 The shape is the owner's song: E-flat 4/4 at 86 BPM, a 6/8 bridge, a final chorus up a step in
@@ -14,7 +14,7 @@ from fake_reaper import FakeReaperBridge, FakeReaperProject, make_handlers
 from orpheus_mcp.bridge.client import BridgeClient
 from orpheus_mcp.models import LeadSheet, LeadSheetSection
 from orpheus_mcp.notation.leadsheet import resolve_lead_sheet, section_settings, tempo_map_for
-from orpheus_mcp.notation.yue2_abc import export_yue2, split_takes, take_sheet
+from orpheus_mcp.notation.yue2_abc import export_yue2, split_parts, part_sheet
 from orpheus_mcp.notation.yue2_check import check_yue2_abc
 from orpheus_mcp.tools.leadsheet import arrange_lead_sheet_impl, export_yue2_score_impl
 
@@ -102,36 +102,36 @@ def test_one_score_carries_meter_and_key_changes_in_both_voices():
     assert not any("changes tempo" in w for w in out.warnings)
 
 
-def test_takes_split_at_tempo_changes_and_ramps_end_a_take():
+def test_parts_split_at_tempo_changes_and_ramps_end_a_part():
     resolved, _ = resolve_lead_sheet(LeadSheet(key="C", tempo_bpm=90, sections=[
         _sec("Intro", 2, tempo_bpm=72), _sec("Verse", 4, tempo_bpm=90), _sec("Chorus", 4),
         _sec("Outro", 4, ramp_to_bpm=60), _sec("Tag", 2)]))
-    takes = split_takes(resolved)
-    assert [(t.sections, t.start_bar, t.tempo_bpm) for t in takes] == [
+    parts = split_parts(resolved)
+    assert [(t.sections, t.start_bar, t.tempo_bpm) for t in parts] == [
         (["Intro"], 1, 72.0), (["Verse", "Chorus", "Outro"], 3, 90.0), (["Tag"], 15, 60.0)]
-    assert takes[1].drift_s < 0 and "ahead of the bars" in (takes[1].note or "")
-    # 16 QN sung at 90 = 10.67 s; REAPER's glide 90 -> 60 takes about 12.98 s
-    assert takes[1].drift_s == pytest.approx(16 * 60 / 90 - 16 * 60 / -30 * -0.405465, abs=0.01)
-    sub = take_sheet(resolved, takes[2])
+    assert parts[1].drift_s < 0 and "ahead of the bars" in (parts[1].note or "")
+    # 16 QN sung at 90 = 10.67 s; REAPER's glide 90 -> 60 parts about 12.98 s
+    assert parts[1].drift_s == pytest.approx(16 * 60 / 90 - 16 * 60 / -30 * -0.405465, abs=0.01)
+    sub = part_sheet(resolved, parts[2])
     assert sub.tempo_bpm == 60.0 and [s.name for s in sub.sections] == ["Tag"]
 
 
-def test_the_song_is_one_take_because_only_its_last_section_slows():
+def test_the_song_is_one_part_because_only_its_last_section_slows():
     out = export_yue2_score_impl(song())
-    assert "takes" not in out and out["valid"], out["errors"]
+    assert "parts" not in out and out["valid"], out["errors"]
     assert "M:6/8" in out["abc"] and "K:F" in out["abc"]
     assert any("Outro glides from 86 to 70 BPM" in w for w in out["warnings"])
 
 
-def test_a_tempo_jump_makes_two_scores():
+def test_a_tempo_jump_makes_two_parts():
     sheet = song()
     sheet.sections[3] = sheet.sections[3].model_copy(update={"tempo_bpm": 92})
     out = export_yue2_score_impl(sheet)
-    assert [t["start_bar"] for t in out["takes"]] == [1, 7]
-    assert [t["tempo_bpm"] for t in out["takes"]] == [86.0, 92.0]
-    assert all(t["valid"] for t in out["takes"])
-    assert "Q:1/4=92" in out["takes"][1]["abc"]
-    assert out["takes"][1]["abc"].splitlines()[7] == "K:F"  # the take starts in its own key
+    assert [t["start_bar"] for t in out["parts"]] == [1, 7]
+    assert [t["tempo_bpm"] for t in out["parts"]] == [86.0, 92.0]
+    assert all(t["valid"] for t in out["parts"])
+    assert "Q:1/4=92" in out["parts"][1]["abc"]
+    assert out["parts"][1]["abc"].splitlines()[7] == "K:F"  # the part starts in its own key
 
 
 @pytest.fixture
