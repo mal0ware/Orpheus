@@ -1,0 +1,116 @@
+desc:Orpheus Tape Wobble
+//tags: modulation tape wow flutter lo-fi
+//author: Orpheus
+//
+// MIT License. Copyright (c) 2026 the Orpheus contributors. Original code, written for
+// Orpheus (https://github.com/mal0ware/Orpheus); see the repository's LICENSE file.
+//
+// Tape wow and flutter. The signal runs through a short delay line whose length is swept by a
+// slow sine (wow), a faster sine (flutter) and a slowly wandering random drift. A delay whose
+// length D(t) changes plays back at the speed ratio 1 - dD/dt, so a sine sweep of amplitude A
+// seconds at f Hz swings the speed by up to 2*pi*f*A either way. The depth sliders are in cents
+// and set A so the peak swing is about that many cents. The dry signal is read from the same line at the fixed centre delay, so dry and wet
+// stay aligned, and the plug-in reports that centre delay to REAPER for latency compensation.
+// Sliders are plain linear ranges, so a normalized value n sets min + n * (max - min).
+
+slider1:8<0,50,0.1>Wow depth (cents)
+slider2:0.7<0.2,4,0.01>Wow rate (Hz)
+slider3:3<0,20,0.1>Flutter depth (cents)
+slider4:9<4,20,0.1>Flutter rate (Hz)
+slider5:30<0,100,1>Drift (%)
+slider6:100<0,100,1>Mix (%)
+slider7:0<-24,12,0.1>Output (dB)
+
+in_pin:left input
+in_pin:right input
+out_pin:left output
+out_pin:right output
+
+@init
+two_pi = 2 * $pi;
+center = floor(0.035 * srate + 0.5);     // fixed centre delay: 35 ms, in samples
+margin = 4;                              // the read point stays this far from the write head
+bufsize = 2 * center + 16;
+bufL = 0;
+bufR = bufsize;
+memset(bufL, 0, 2 * bufsize);
+wpos = 0;
+wow_ph = 0;
+fl_ph = 0.25;                            // start flutter a quarter turn from wow
+drift = 0;
+drift_target = 0;
+drift_count = 0;
+kd = 1 - exp(-two_pi * 0.5 / srate);     // drift glides at about 0.5 Hz
+ks = 1 - exp(-1 / (0.05 * srate));       // depth changes glide over about 50 ms
+wa = fa = da = 0;
+pdc_delay = center;
+pdc_bot_ch = 0;
+pdc_top_ch = 2;
+
+function amp_for(cents, hz) (
+  // delay-sweep amplitude (samples) that detunes by `cents` at most, swept at `hz`
+  (2 ^ (cents / 1200) - 1) / (two_pi * hz) * srate;
+);
+
+function hermite(y0, y1, y2, y3, t) local(c1, c2, c3) (
+  // 4-point, 3rd-order Hermite interpolation between y1 (t = 0) and y2 (t = 1)
+  c1 = 0.5 * (y2 - y0);
+  c2 = y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3;
+  c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+  ((c3 * t + c2) * t + c1) * t + y1;
+);
+
+@slider
+wow_amp = amp_for(slider1, slider2);
+fl_amp = amp_for(slider3, slider4);
+drift_amp = amp_for(slider1 * slider5 / 100, 0.5);
+total = wow_amp + fl_amp + drift_amp;
+limit = center - margin;
+total > limit ? (
+  scale = limit / total;                 // never sweep past the ends of the delay line
+  wow_amp *= scale;
+  fl_amp *= scale;
+  drift_amp *= scale;
+);
+mix = slider6 / 100;
+gain = 10 ^ (slider7 / 20);
+
+@sample
+bufL[wpos] = spl0;
+bufR[wpos] = spl1;
+
+wow_ph += slider2 / srate;
+wow_ph >= 1 ? wow_ph -= 1;
+fl_ph += slider4 / srate;
+fl_ph >= 1 ? fl_ph -= 1;
+drift_count -= 1;
+drift_count <= 0 ? (
+  drift_target = rand(2) - 1;
+  drift_count = floor(0.4 * srate);
+);
+drift += (drift_target - drift) * kd;
+wa += (wow_amp - wa) * ks;
+fa += (fl_amp - fa) * ks;
+da += (drift_amp - da) * ks;
+
+d = center + wa * sin(two_pi * wow_ph) + fa * sin(two_pi * fl_ph) + da * drift;
+rp = wpos - d;
+rp < 0 ? rp += bufsize;
+i1 = floor(rp);
+t = rp - i1;
+i0 = i1 - 1;
+i0 < 0 ? i0 += bufsize;
+i2 = i1 + 1;
+i2 >= bufsize ? i2 -= bufsize;
+i3 = i2 + 1;
+i3 >= bufsize ? i3 -= bufsize;
+wetL = hermite(bufL[i0], bufL[i1], bufL[i2], bufL[i3], t);
+wetR = hermite(bufR[i0], bufR[i1], bufR[i2], bufR[i3], t);
+
+dp = wpos - center;
+dp < 0 ? dp += bufsize;
+spl0 = (bufL[dp] + (wetL - bufL[dp]) * mix) * gain;
+spl1 = (bufR[dp] + (wetR - bufR[dp]) * mix) * gain;
+
+wpos += 1;
+wpos >= bufsize ? wpos = 0;

@@ -29,6 +29,7 @@ _CATEGORY_IMPORTS: dict[str, str] = {
     "dsl": "orpheus_mcp.tools.dsl",
     "compose": "orpheus_mcp.tools.compose",
     "mix": "orpheus_mcp.tools.mix",
+    "recipes": "orpheus_mcp.tools.recipes",
     "arrange": "orpheus_mcp.tools.arrange",
     "reference": "orpheus_mcp.tools.reference",
     "leadsheet": "orpheus_mcp.tools.leadsheet",
@@ -44,7 +45,8 @@ PROFILES: dict[str, tuple[str, ...]] = {
     "default": (
         "bridge", "project", "transport", "tracks", "midi",
         "theory", "analyze", "style", "apply", "render",
-        "instruments", "compose", "arrange", "reference", "mix", "leadsheet", "sketch",
+        "instruments", "compose", "arrange", "reference", "mix", "recipes", "leadsheet",
+        "sketch",
     ),
     "full": tuple(_CATEGORY_IMPORTS.keys()),
 }
