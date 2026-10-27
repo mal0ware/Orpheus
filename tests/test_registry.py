@@ -33,6 +33,7 @@ IMPLEMENTED = {
     "get_track_midi",
     "set_tempo",
     "set_time_signature",
+    "set_tempo_map",
     "play_stop_record",
     "create_track",
     "insert_midi_notes",
