@@ -393,40 +393,187 @@ def _words(text: str) -> set[str]:
     return set(_WORD.findall(text.lower()))
 
 
+_STOP = {"a", "an", "and", "for", "in", "into", "like", "of", "on", "or", "some", "sound",
+         "sounding", "the", "to", "with", "instrument", "i", "want", "need", "me", "something"}
+
+
+def _query_words(query: str) -> set[str]:
+    return {w for w in _words(query) if w not in _STOP and len(w) > 1}
+
+
+def _norm(text: str) -> str:
+    return " ".join(text.strip().lower().split())
+
+
 def match_score(query: str, *, names: list[str], tags: list[str]) -> int:
-    """How well ``query`` fits: 3 for a whole phrase found in a name or tag, plus 1 for every
-    query word found in a name or tag word (a plural 's' is ignored). 0 means no fit."""
-    q = query.strip().lower()
-    if not q:
+    """How well ``query`` fits: 3 when the whole query is one of the tags or appears in a name
+    ('piano' in 'Pianoteq 8'), plus 1 for every query word that is a word of a name or tag (a
+    plural 's' is ignored; filler words like 'a' or 'for' don't count). 0 means no fit."""
+    q = _norm(query)
+    words = _query_words(q)
+    if not words:
         return 0
-    phrases = [n.lower() for n in names + tags]
-    score = 3 if any(q in p for p in phrases) else 0
-    have = set().union(*(_words(p) for p in phrases)) if phrases else set()
+    names_n = [_norm(n) for n in names if n]
+    tags_n = [_norm(t) for t in tags if t]
+    score = 3 if (q in tags_n or any(q in n for n in names_n)) else 0
+    have: set[str] = set().union(*(_words(p) for p in names_n + tags_n))
     have |= {w.rstrip("s") for w in have}
-    for word in _words(q):
-        if word in have or word.rstrip("s") in have:
-            score += 1
-    return score
+    return score + sum(1 for w in words if w in have or w.rstrip("s") in have)
+
+
+def _similar(query: str, phrases: list[str]) -> bool:
+    """One of ``phrases`` (an instrument's ``similar_to``) is named in the query."""
+    q = _norm(query)
+    return any(re.search(rf"\b{re.escape(_norm(p))}s?\b", q) for p in phrases if p.strip())
 
 
 def search(query: str, root: Path | None = None, manifest: dict | None = None) -> list[dict]:
-    """Library instruments that fit ``query``, best first: ``describe`` plus ``score`` and
-    ``match`` ('direct', or 'similar' when only the instrument's ``similar_to`` list fits, e.g. a
-    glassy bell offered when there is no music box)."""
+    """Library instruments that fit ``query``, best first: ``describe`` plus ``score``, ``tags``,
+    ``notes`` and ``match``: 'direct', or 'similar' when only one of the instrument's
+    ``similar_to`` phrases is in the query (a glassy bell offered when asked for a music box)."""
     manifest = manifest if manifest is not None else load_manifest()
     out = []
     for idx, inst in enumerate(manifest["instruments"]):
         direct = match_score(query, names=[inst["name"], inst["id"].replace("_", " ")],
-                             tags=list(inst.get("tags", [])) + [inst.get("role", "")])
-        similar = match_score(query, names=[], tags=list(inst.get("similar_to", [])))
-        if direct <= 0 and similar <= 0:
+                             tags=list(inst.get("tags", [])))
+        similar = _similar(query, list(inst.get("similar_to", [])))
+        if direct <= 0 and not similar:
             continue
         row = describe(inst, root)
-        row["match"] = "direct" if direct >= similar else "similar"
-        row["score"] = direct if direct >= similar else max(similar - 1, 1)
+        row["match"] = "direct" if direct >= 2 or not similar else "similar"
+        row["score"] = direct if row["match"] == "direct" else 2
         row["tags"] = list(inst.get("tags", []))
-        if inst.get("notes"):
-            row["notes"] = list(inst["notes"])
+        row["notes"] = load_notes(inst)
         out.append((-row["score"], idx, row))
     out.sort(key=lambda t: (t[0], t[1]))
     return [row for _, _, row in out]
+
+
+def unavailable_notes(query: str, manifest: dict | None = None) -> list[str]:
+    """What was looked for and not found, for any ``unavailable`` want named in ``query``."""
+    manifest = manifest if manifest is not None else load_manifest()
+    q = " ".join(query.lower().split())
+    return [
+        f"No {u['want']} in the library ({u['checked']}). Nearest: {', '.join(u['nearest'])}."
+        for u in manifest.get("unavailable", []) if u["want"] in q
+    ]
+
+
+# --------------------------------------------------------------------------- find (all sources)
+_TIER = {"installed": 0, "fetchable": 1, "manual_install": 2}
+
+
+def _vst_catalog_path() -> Path:
+    package_path = Path(__file__).resolve().parent / "data" / "vst_catalog.json"
+    if package_path.is_file():
+        return package_path
+    return Path(__file__).resolve().parents[2] / "data" / "vst_catalog.json"
+
+
+def _catalog_instruments() -> list[dict]:
+    data = json.loads(_vst_catalog_path().read_text(encoding="utf-8"))
+    return [e for e in data.get("entries", []) if e.get("category") == "instrument"]
+
+
+def _plugin_display(fx: str) -> str:
+    return fx.split(":", 1)[1].strip() if ":" in fx else fx
+
+
+def _is_instrument_plugin(fx: str) -> bool:
+    """'VSTi: ...', 'VST3i: ...', 'CLAPi: ...', 'AUi: ...'; a bare name could be either."""
+    if ":" not in fx:
+        return True
+    return fx.split(":", 1)[0].strip().lower().endswith("i")
+
+
+def find(
+    query: str,
+    installed_fx: list[str] | None,
+    *,
+    limit: int = 8,
+    root: Path | None = None,
+    manifest: dict | None = None,
+    pack_manifest: dict | None = None,
+    pack_root: Path | None = None,
+    catalog: list[dict] | None = None,
+) -> dict:
+    """Everything that could play ``query``, best fit first and, at equal fit, what is ready
+    now first: instrument plugins already in REAPER (``installed_fx``, None when REAPER wasn't
+    reachable), sound-pack and library instruments (installed, or fetchable with their size and
+    licence), then free plugins from ``data/vst_catalog.json`` that the owner would install by
+    hand. Each result says how to use it. Pure: the caller reads the bridge."""
+    from orpheus_mcp import soundpack
+
+    manifest = manifest if manifest is not None else load_manifest()
+    pack_manifest = pack_manifest if pack_manifest is not None else soundpack.load_manifest()
+    catalog = catalog if catalog is not None else _catalog_instruments()
+    rows: list[tuple[int, int, int, dict]] = []
+    notes: list[str] = []
+
+    def add(score: int, status: str, row: dict) -> None:
+        row["status"] = status
+        row["score"] = score
+        rows.append((-score, _TIER[status], len(rows), row))
+
+    if installed_fx is None:
+        notes.append("REAPER wasn't reachable, so installed plugins weren't checked.")
+    installed_catalog: set[str] = set()
+    for fx in installed_fx or []:
+        if not _is_instrument_plugin(fx):
+            continue
+        # A catalog plugin that is already installed is ranked on its catalog intents too.
+        known = [e for e in catalog if e["name"].lower() in fx.lower()]
+        installed_catalog |= {e["name"] for e in known}
+        score = match_score(query, names=[_plugin_display(fx)],
+                            tags=[t for e in known for t in e.get("intents", [])])
+        if score > 0:
+            add(score, "installed", {
+                "source": "installed_plugin", "name": fx,
+                "how": f"add_instrument(track, kind='named', name={_plugin_display(fx)!r})",
+            })
+
+    pack_installed = {i["id"] for i in soundpack.installed_instruments(pack_root, pack_manifest)}
+    for inst in pack_manifest["instruments"]:
+        score = match_score(query, names=[inst["name"], inst["id"]], tags=[inst["role"]])
+        if score > 0:
+            ready = inst["id"] in pack_installed
+            add(score, "installed" if ready else "fetchable", {
+                "source": "sound_pack", "id": inst["id"], "name": inst["name"],
+                "license": pack_manifest.get("license", ""),
+                "how": (f"load_sound_pack_instrument(track, {inst['id']!r})" if ready else
+                        "install_sound_pack(confirm=True) after the owner agrees, then "
+                        f"load_sound_pack_instrument(track, {inst['id']!r})"),
+            })
+
+    for row in search(query, root, manifest):
+        ready = row["installed"]
+        row["source_url"] = row.pop("source")
+        row["source"] = "library"
+        row["how"] = (
+            f"load_library_instrument(track, {row['id']!r})" if ready else
+            f"fetch_instrument({row['id']!r}) to show the owner the download, "
+            f"fetch_instrument({row['id']!r}, confirm=True) once they agree, then "
+            f"load_library_instrument(track, {row['id']!r})"
+        )
+        add(row.pop("score"), "installed" if ready else "fetchable", row)
+
+    for entry in catalog:
+        if entry["name"] in installed_catalog:
+            continue
+        score = match_score(query, names=[entry["name"]], tags=list(entry.get("intents", [])))
+        if score > 0:
+            add(score, "manual_install", {
+                "source": "free_plugin_catalog", "name": entry["name"],
+                "vendor": entry.get("vendor", ""), "license": entry.get("license", ""),
+                "url": entry.get("url", ""),
+                "account_required": bool(entry.get("account_required", False)),
+                "how": "The owner installs it from the link (Orpheus never installs plugins); "
+                       "REAPER then needs a plugin rescan.",
+            })
+
+    rows.sort(key=lambda t: (t[0], t[1], t[2]))
+    notes += unavailable_notes(query, manifest)
+    if not rows:
+        notes.append(f"Nothing fits {query!r}. Try a broader word (e.g. 'bells', 'strings', "
+                     f"'piano', 'plucked').")
+    return {"query": query, "results": [r for *_, r in rows[:limit]], "notes": notes}
