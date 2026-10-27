@@ -10,7 +10,7 @@ from fastmcp import FastMCP
 from orpheus_mcp.bridge import BridgeClient
 from orpheus_mcp.models import LeadSheet
 from orpheus_mcp.notation.chart import parse_chord_chart as _parse_chart
-from orpheus_mcp.notation.leadsheet import resolve_lead_sheet
+from orpheus_mcp.notation.leadsheet import resolve_lead_sheet, tempo_map_for
 from orpheus_mcp.notation.realize import realize_section
 from orpheus_mcp.notation.tab import parse_riff_tab as _parse_tab
 
@@ -27,14 +27,19 @@ def arrange_lead_sheet_impl(bridge, sheet: LeadSheet) -> dict:
     from orpheus_mcp.instruments import choose_instrument, load_instrument
     from orpheus_mcp.tools.compose import _write_notes
 
+    from orpheus_mcp.tools.transport import tempo_points
+
     sheet, warnings = resolve_lead_sheet(sheet)
-    realized = [realize_section(sec, sheet.meter) for sec in sheet.sections]
+    changes, map_warnings = tempo_map_for(sheet)
+    warnings += map_warnings
+    realized = [realize_section(sec, sec.meter or sheet.meter) for sec in sheet.sections]
     for r in realized:
         warnings += r.warnings
     roles = [role for role in TRACKS if any(role in r.tracks for r in realized)]
 
-    bridge.call("set_tempo", bpm=float(sheet.tempo_bpm))
-    bridge.call("set_time_signature", numerator=sheet.meter[0], denominator=sheet.meter[1])
+    # The whole tempo map in one call (spec 2026-10-27 §3): bar 1 plus every change, so the
+    # sections below land on REAPER's own bars.
+    bridge.call("set_tempo_map", points=tempo_points(changes), replace=True)
     existing = {t["name"] for t in (bridge.call("list_tracks") or [])}
     created = []
     for role in roles:
@@ -64,11 +69,40 @@ def arrange_lead_sheet_impl(bridge, sheet: LeadSheet) -> dict:
     return {
         "tempo_bpm": sheet.tempo_bpm,
         "meter": list(sheet.meter),
+        "tempo_map": [c.model_dump(exclude_defaults=True) for c in changes],
         "tracks": [TRACKS[r] for r in roles],
         "sections": placed,
         "instruments": instruments,
         "warnings": warnings,
     }
+
+
+def export_yue2_score_impl(lead_sheet: LeadSheet) -> dict:
+    from orpheus_mcp.notation.yue2_abc import export_yue2, split_takes, take_sheet
+
+    resolved, warnings = resolve_lead_sheet(lead_sheet)
+    takes = split_takes(resolved)
+    outs = []
+    for take in takes:
+        out = export_yue2(take_sheet(resolved, take))
+        errors = _check(out.abc)
+        outs.append({"sections": take.sections, "start_bar": take.start_bar,
+                     "tempo_bpm": take.tempo_bpm, "abc": out.abc, "lyrics": out.lyrics,
+                     "sidecar": out.sidecar, "reductions": out.reductions,
+                     "warnings": out.warnings + ([take.note] if take.note else []),
+                     "valid": not errors, "errors": errors})
+    if len(outs) <= 1:
+        out = export_yue2(resolved)
+        errors = _check(out.abc)
+        return {"abc": out.abc, "lyrics": out.lyrics, "style": out.style,
+                "sidecar": out.sidecar, "reductions": out.reductions,
+                "warnings": warnings + out.warnings + [t.note for t in takes if t.note],
+                "valid": not errors, "errors": errors}
+    return {"abc": None, "lyrics": None, "style": resolved.style, "takes": outs,
+            "warnings": warnings + [f"the sheet changes tempo, so it is {len(outs)} YuE2 "
+                                    "scores, one per take"],
+            "valid": all(o["valid"] for o in outs),
+            "errors": [e for o in outs for e in o["errors"]]}
 
 
 def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG001
@@ -108,15 +142,11 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG
     def export_yue2_score(lead_sheet: LeadSheet) -> dict:
         """The LeadSheet as a YuE2 request: the ABC score in YuE2's dialect, the lyrics text,
         the style text, a sidecar mapping each syllable to its notes, chord simplifications,
-        warnings, and Orpheus's own dialect check (``valid`` / ``errors``). Read-only."""
-        from orpheus_mcp.notation.yue2_abc import export_yue2
-
-        resolved, warnings = resolve_lead_sheet(lead_sheet)
-        out = export_yue2(resolved)
-        errors = _check(out.abc)
-        return {"abc": out.abc, "lyrics": out.lyrics, "style": out.style,
-                "sidecar": out.sidecar, "reductions": out.reductions,
-                "warnings": warnings + out.warnings, "valid": not errors, "errors": errors}
+        warnings, and Orpheus's own dialect check (``valid`` / ``errors``). Meter and key
+        changes go inside the score. A YuE2 score has one tempo, so a sheet that changes tempo
+        comes back as ``takes``: one score per run of sections at one tempo, each with its
+        start bar (top-level ``abc`` is then None). Read-only."""
+        return export_yue2_score_impl(lead_sheet)
 
     @mcp.tool(annotations=_RO)
     def import_yue2_score(

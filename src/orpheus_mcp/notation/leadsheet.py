@@ -4,8 +4,9 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 
-from orpheus_mcp.models import LeadSheet, LeadSheetSection, SectionLabel, SheetNote
+from orpheus_mcp.models import LeadSheet, LeadSheetSection, SectionLabel, SheetNote, TempoChange
 from orpheus_mcp.notation.chart import parse_chord_chart
 from orpheus_mcp.notation.tab import parse_riff_tab
 from orpheus_mcp.theory.melody import parse_melody
@@ -101,11 +102,91 @@ def _resolve_section(
     return sec.model_copy(update=update), [f"{sec.name}: {w}" for w in warnings]
 
 
+@dataclass(frozen=True)
+class SectionSettings:
+    """A section's effective meter, tempo and key (spec 2026-10-27 §3): its own, or carried over
+    from the section before; the first section falls back to the sheet's."""
+
+    index: int
+    name: str
+    start_bar: int  # 1-based, in sheet order
+    bars: int
+    meter: tuple[int, int]
+    tempo_bpm: float  # at the section's start
+    end_bpm: float  # at its end: ``ramp_to_bpm``, or ``tempo_bpm`` when it doesn't ramp
+    ramp: bool
+    key: str
+    mode: str
+
+    @property
+    def quarters(self) -> float:
+        return self.bars * self.meter[0] * 4.0 / self.meter[1]
+
+
+def section_settings(sheet: LeadSheet) -> list[SectionSettings]:
+    """Each section's effective settings. A section that sets nothing starts where the one
+    before it ended (after a ramp, at the ramp's tempo)."""
+    meter, tempo = (int(sheet.meter[0]), int(sheet.meter[1])), float(sheet.tempo_bpm)
+    key, mode = sheet.key, sheet.mode
+    bar, out = 1, []
+    for i, sec in enumerate(sheet.sections):
+        meter = (int(sec.meter[0]), int(sec.meter[1])) if sec.meter else meter
+        tempo = float(sec.tempo_bpm) if sec.tempo_bpm is not None else tempo
+        key = sec.key or key
+        mode = sec.mode or mode
+        end = float(sec.ramp_to_bpm) if sec.ramp_to_bpm is not None else tempo
+        out.append(SectionSettings(i, sec.name, bar, sec.bars, meter, tempo, end,
+                                   sec.ramp_to_bpm is not None, key, mode))
+        bar += sec.bars
+        tempo = end
+    return out
+
+
+def tempo_map_for(sheet: LeadSheet) -> tuple[list[TempoChange], list[str]]:
+    """REAPER tempo-map points for the sheet: bar 1, then every bar where the meter or tempo
+    changes. A ramping section glides from its start to a point at the next section's start (or
+    one bar after the song). Returns (changes, warnings)."""
+    settings = section_settings(sheet)
+    points: dict[int, dict] = {}
+    warnings: list[str] = []
+    prev_meter: tuple[int, int] | None = None
+    prev_tempo = 0.0
+    for i, st in enumerate(settings):
+        pt: dict = {}
+        if i == 0:
+            pt = {"bpm": st.tempo_bpm, "meter": st.meter}
+        else:
+            if st.meter != prev_meter:
+                pt["meter"] = st.meter
+            if abs(st.tempo_bpm - prev_tempo) > 1e-9:
+                pt["bpm"] = st.tempo_bpm
+        if st.ramp:
+            pt["bpm"], pt["ramp"] = st.tempo_bpm, True
+        if pt:
+            points.setdefault(st.start_bar, {}).update(pt)
+        prev_meter, prev_tempo = st.meter, st.end_bpm
+        if st.ramp:
+            nxt = settings[i + 1] if i + 1 < len(settings) else None
+            end_bar = st.start_bar + st.bars
+            if nxt is not None and abs(nxt.tempo_bpm - st.end_bpm) > 1e-9:
+                warnings.append(f"{st.name} ramps to {st.end_bpm:g} BPM but {nxt.name} starts at "
+                                f"{nxt.tempo_bpm:g} BPM, so the ramp glides to "
+                                f"{nxt.tempo_bpm:g} instead")
+            else:
+                points.setdefault(end_bar, {})["bpm"] = st.end_bpm
+    changes = [TempoChange(bar=bar, bpm=pt.get("bpm"), meter=pt.get("meter"),
+                           ramp=pt.get("ramp", False))
+               for bar, pt in sorted(points.items())]
+    return changes, warnings
+
+
 def resolve_lead_sheet(sheet: LeadSheet) -> tuple[LeadSheet, list[str]]:
-    """Every section expanded from its as-written fields; returns (sheet, warnings)."""
+    """Every section expanded from its as-written fields, in its own meter, with its effective
+    meter, tempo, key and mode filled in; returns (sheet, warnings)."""
     sections, warnings = [], []
-    for sec in sheet.sections:
-        resolved, w = _resolve_section(sec, sheet.meter)
-        sections.append(resolved)
+    for sec, st in zip(sheet.sections, section_settings(sheet), strict=True):
+        resolved, w = _resolve_section(sec, st.meter)
+        sections.append(resolved.model_copy(update={
+            "meter": st.meter, "tempo_bpm": st.tempo_bpm, "key": st.key, "mode": st.mode}))
         warnings += w
     return sheet.model_copy(update={"sections": sections}), warnings

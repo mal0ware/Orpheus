@@ -13,10 +13,13 @@ standard ABC readers such as music21 (per letter AND octave) read the same pitch
 
 from __future__ import annotations
 
+import math
 import re
+from bisect import bisect_right
 from dataclasses import dataclass, field
 
 from orpheus_mcp.models import LeadSheet, SheetNote
+from orpheus_mcp.notation.leadsheet import SectionSettings, section_settings
 
 MAJOR_KEYS = {"Cb": -7, "Gb": -6, "Db": -5, "Ab": -4, "Eb": -3, "Bb": -2, "F": -1, "C": 0,
               "G": 1, "D": 2, "A": 3, "E": 4, "B": 5, "F#": 6, "C#": 7}
@@ -213,11 +216,14 @@ def _with_rests(events: list[_Event], total: int) -> list[_Event]:
 
 
 def _render_voice(
-    events: list[_Event], chords: dict[int, str], bar_units: int, n_bars: int,
-    speller: _Speller,
+    events: list[_Event], chords: dict[int, str], bar_starts: list[int],
+    spellers: list[_Speller],
 ) -> list[str]:
-    """One string per bar (each ending in "|"); whole-bar rests with no chord come back as "Z"."""
-    cuts = {b * bar_units for b in range(1, n_bars)} | set(chords)
+    """One string per bar (each ending in "|"); whole-bar rests with no chord come back as "Z".
+    ``bar_starts`` holds each bar's first unit plus the total at the end, so bars in different
+    meters have different lengths; ``spellers`` is each bar's key."""
+    n_bars = len(bar_starts) - 1
+    cuts = set(bar_starts[1:-1]) | set(chords)
     bars: list[list[str]] = [[] for _ in range(n_bars)]
     rest_only = [True] * n_bars
     state_yue: dict[str, int] = {}
@@ -228,7 +234,8 @@ def _render_voice(
                                                           if ev.onset < c < ev.onset + ev.dur})
         segments = list(zip(bounds, bounds[1:], strict=False))
         for s_i, (a, b) in enumerate(segments):
-            bar = a // bar_units
+            bar = bisect_right(bar_starts, a) - 1
+            speller = spellers[bar]
             if bar != current_bar:
                 current_bar, state_yue, state_std = bar, {}, {}
             text = f'"{chords[a]}"' if a in chords else ""
@@ -288,48 +295,77 @@ def _lyric_line(notes: list[SheetNote]) -> str:
 
 
 def export_yue2(sheet: LeadSheet) -> Yue2Export:
-    """A resolved LeadSheet as a YuE2 request: ABC score, lyrics text, syllable sidecar."""
+    """A resolved LeadSheet as a YuE2 request: ABC score, lyrics text, syllable sidecar.
+
+    Sections may change meter and key (spec 2026-10-27 §3): the change is written as ``M:`` /
+    ``K:`` lines after both ``V:`` lines of the section's first group, as YuE2's dialect allows.
+    ``L:`` is the finest grid any section needs. Tempo is the score's one ``Q:`` (the first
+    section's); a sheet that changes tempo is warned about here and split by ``split_takes``."""
     warnings: list[str] = []
-    key = yue2_key(sheet.key, sheet.mode)
-    speller = _Speller(key, sheet.mode)
-    den = _grid(sheet.meter)
+    settings = section_settings(sheet)
+    if not settings:  # nothing to sing; keep the header valid for the checker to report on
+        settings = [SectionSettings(0, "", 1, 0, (int(sheet.meter[0]), int(sheet.meter[1])),
+                                    float(sheet.tempo_bpm), float(sheet.tempo_bpm), False,
+                                    sheet.key, sheet.mode)]
+    first = settings[0]
+    if len({round(st.tempo_bpm) for st in settings}) > 1 or any(st.ramp for st in settings):
+        warnings.append("the sheet changes tempo, but a YuE2 score has one tempo "
+                        f"({round(first.tempo_bpm)} BPM here); split it into takes "
+                        "(render_sketch does)")
+    den = max(_grid(st.meter) for st in settings)
     upq = den // 4
-    bar_units = sheet.meter[0] * den // sheet.meter[1]
+    keys = {st.index: yue2_key(st.key, st.mode) for st in settings}
+    spellers: dict[tuple[str, str], _Speller] = {}
 
     vocal_notes, ins_notes, chord_at, reductions = [], [], {}, []
-    bar_offset = 0
-    section_bars: list[tuple[str, str, int, int]] = []  # (name, label, first bar, bars)
-    for sec in sheet.sections:
-        offset = bar_offset * bar_units
-        section_bars.append((sec.name, sec.label or "verse", bar_offset, sec.bars))
+    bar_starts: list[int] = [0]
+    bar_spellers: list[_Speller] = []
+    # (name, label, first bar index, bars, meter, key)
+    section_bars: list[tuple[str, str, int, int, tuple[int, int], str]] = []
+    for sec, st in zip(sheet.sections, settings, strict=False):
+        key = keys[st.index]
+        speller = spellers.setdefault((key, st.mode), _Speller(key, st.mode))
+        first_bar = len(bar_starts) - 1
+        offset = bar_starts[first_bar]
+        bar_q = st.meter[0] * 4 / st.meter[1]
+        units = st.meter[0] * den // st.meter[1]
+        section_bars.append((sec.name, sec.label or "verse", first_bar, sec.bars, st.meter, key))
         vocal_notes += [(sec.name, offset, n) for n in sec.melody_notes]
         if sec.riff_to_ins:
             ins_notes += [(sec.name, offset, n) for n in sec.riff]
         for c in sec.chords:
-            at = offset + round(((c.bar - 1) * sheet.meter[0] * 4 / sheet.meter[1]
-                                 + (c.beat - 1)) * upq)
+            at = offset + round(((c.bar - 1) * bar_q + (c.beat - 1)) * upq)
             symbol, reduced = reduce_chord(c.symbol)
             if reduced:
                 reductions.append(f"{c.symbol} -> {symbol}")
             chord_at[at] = symbol
-        bar_offset += sec.bars
-    total_bars = bar_offset
-    total = total_bars * bar_units
+        for _ in range(sec.bars):
+            bar_starts.append(bar_starts[-1] + units)
+            bar_spellers.append(speller)
+    total = bar_starts[-1]
 
     vocal = _with_rests(_events(vocal_notes, upq, warnings, index=True), total)
     ins = _with_rests(_events(ins_notes, upq, warnings, index=False), total)
-    vocal_bars = _render_voice(vocal, chord_at, bar_units, total_bars, speller)
-    ins_bars = _render_voice(ins, {}, bar_units, total_bars, speller)
+    vocal_bars = _render_voice(vocal, chord_at, bar_starts, bar_spellers)
+    ins_bars = _render_voice(ins, {}, bar_starts, bar_spellers)
 
-    lines = ["X:1", "T:", f"M:{sheet.meter[0]}/{sheet.meter[1]}", f"L:1/{den}",
-             f"Q:1/4={round(sheet.tempo_bpm)}", *HEADER_VOICES, f"K:{key}"]
-    for _name, label, first, n in section_bars:
-        for g, start in enumerate(range(first, first + n, 4)):
-            stop = min(start + 4, first + n)
+    lines = ["X:1", "T:", f"M:{first.meter[0]}/{first.meter[1]}", f"L:1/{den}",
+             f"Q:1/4={round(first.tempo_bpm)}", *HEADER_VOICES, f"K:{keys[first.index]}"]
+    prev_meter, prev_key = first.meter, keys[first.index]
+    for _name, label, start_bar, n, meter, key in section_bars:
+        changes = []
+        if meter != prev_meter:
+            changes.append(f"M:{meter[0]}/{meter[1]}")
+        if key != prev_key:
+            changes.append(f"K:{key}")
+        for g, start_at in enumerate(range(start_bar, start_bar + n, 4)):
+            stop = min(start_at + 4, start_bar + n)
+            here = changes if g == 0 else []
             if g == 0:
                 lines.append(f"% {label}")
-            lines += ["V: Vocal", _join_group(vocal_bars[start:stop]),
-                      "V: Ins", _join_group(ins_bars[start:stop])]
+            lines += ["V: Vocal", *here, _join_group(vocal_bars[start_at:stop]),
+                      "V: Ins", *here, _join_group(ins_bars[start_at:stop])]
+        prev_meter, prev_key = meter, key
 
     sidecar: list[dict] = []
     for ev in vocal:
@@ -352,3 +388,69 @@ def export_yue2(sheet: LeadSheet) -> Yue2Export:
     return Yue2Export(abc="\n".join(lines) + "\n", lyrics="\n\n".join(lyric_blocks),
                       style=sheet.style, sidecar=sidecar, reductions=reductions,
                       warnings=warnings)
+
+
+# --------------------------------------------------------------------------- takes
+
+
+@dataclass(frozen=True)
+class Take:
+    """A run of sections YuE2 can sing as one score: one tempo (spec 2026-10-27 §3)."""
+
+    first: int  # index of its first section in the sheet
+    stop: int  # one past its last section
+    start_bar: int
+    tempo_bpm: float
+    sections: list[str]
+    drift_s: float = 0.0  # how far the take ends from REAPER's grid (a ramping last section)
+    note: str | None = None
+
+
+def _ramp_seconds(quarters: float, a: float, b: float) -> float:
+    """Seconds for ``quarters`` QN gliding from ``a`` to ``b`` BPM, linear per quarter note (an
+    estimate of REAPER's ramp; Orpheus never times audio against it)."""
+    if abs(b - a) < 1e-9:
+        return quarters * 60.0 / a
+    k = (b - a) / quarters
+    return 60.0 / k * math.log(b / a)
+
+
+def split_takes(sheet: LeadSheet, first: int = 0, stop: int | None = None) -> list[Take]:
+    """Cut sections ``first:stop`` into takes wherever the tempo changes, since a YuE2 score
+    has one tempo. A ramping section ends its take: it is sung at the take's tempo, and the
+    take says how far it drifts from REAPER's slowing (or speeding) grid by its end."""
+    settings = section_settings(sheet)[first:stop]
+    takes: list[Take] = []
+    run: list[SectionSettings] = []
+
+    def close() -> None:
+        tempo = run[0].tempo_bpm
+        drift, note = 0.0, None
+        last = run[-1]
+        if last.ramp:
+            sung = last.quarters * 60.0 / tempo
+            grid = _ramp_seconds(last.quarters, last.tempo_bpm, last.end_bpm)
+            drift = sung - grid
+            ahead = "ahead of" if drift < 0 else "behind"
+            note = (f"{last.name} glides from {last.tempo_bpm:g} to {last.end_bpm:g} BPM in "
+                    f"REAPER, but YuE2 sings it at a steady {round(tempo)} BPM: by its end the "
+                    f"take is about {abs(drift):.1f} s {ahead} the bars")
+        takes.append(Take(run[0].index, last.index + 1, run[0].start_bar, tempo,
+                          [st.name for st in run], round(drift, 3), note))
+
+    for st in settings:
+        if run and (abs(st.tempo_bpm - run[0].tempo_bpm) > 1e-9 or run[-1].ramp):
+            close()
+            run = []
+        run.append(st)
+    if run:
+        close()
+    return takes
+
+
+def take_sheet(sheet: LeadSheet, take: Take) -> LeadSheet:
+    """The take's sections as a sheet of their own, starting in the take's meter, tempo and key."""
+    st = section_settings(sheet)[take.first]
+    return sheet.model_copy(update={
+        "sections": sheet.sections[take.first:take.stop], "tempo_bpm": take.tempo_bpm,
+        "meter": st.meter, "key": st.key, "mode": st.mode})
