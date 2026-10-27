@@ -288,6 +288,12 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:
         """
         return set_fx_param(track, fx_index, param, value)
 
+    @mcp.tool(name="remove_fx", annotations=_DESTRUCTIVE)
+    def remove_fx_tool(track: str, fx_index: int) -> dict:
+        """Take the effect at ``fx_index`` (0-based, as get_fx_params and list_tracks count) off
+        ``track``. Effects after it move up one. Undo in REAPER brings it back. Ask first."""
+        return BridgeClient().call("remove_fx", track=track, fx_index=fx_index)
+
     @mcp.tool(name="get_fx_params", annotations=_RO)
     def get_fx_params_tool(track: str, fx_index: int) -> dict:
         """Read back ``track``'s ``fx_index``'th FX's params: ``{fx_name, params:

@@ -98,6 +98,13 @@ reaper = {
     return true, string.format("%.1f %%", (fx.params[param_idx] or 0.0) * 100)
   end,
 
+  TrackFX_GetCount = function(tr) return #(tr.fx or {}) end,
+  TrackFX_Delete = function(tr, idx)
+    if not tr.fx[idx + 1] then return false end
+    table.remove(tr.fx, idx + 1)
+    return true
+  end,
+
   -- projects (new_project_tab / save_project)
   Main_OnCommand = function(id) proj.commands[#proj.commands + 1] = id
     if id == 40859 then proj.path, proj.name = "", "" end
@@ -182,6 +189,17 @@ eq(call("get_fx_params", { track = "{NOPE}", fx_index = 0 }).ok, false, "get_fx_
 call("set_fx_param", { track = guid, fx_index = 0, param_index = 1, value = 0.25 })
 local shown = call("get_fx_params", { track = guid, fx_index = 0 }).result.params
 eq(shown[2].formatted, "25.0 %", "formatted value from TrackFX_GetFormattedParamValue")
+
+-- 7b. remove_fx takes an effect off; a bad index is refused and names the count.
+call("add_fx_by_name", { track = guid, name = "ReaDelay" })
+local before = #proj.tracks[1].fx
+local rm = call("remove_fx", { track = guid, fx_index = before - 1 })
+eq(rm.ok, true, "remove_fx ok: " .. tostring(rm.error))
+eq(rm.result.removed, "ReaDelay", "reports what it removed")
+eq(rm.result.fx_count, before - 1, "one fewer effect")
+local rm_bad = call("remove_fx", { track = guid, fx_index = 99 })
+eq(rm_bad.ok, false, "a missing index is refused")
+ok(tostring(rm_bad.error):find("the track has", 1, true), "and says how many there are")
 
 -- 8. new_project_tab opens a tab (action 40859) and reports the new, unsaved project.
 local tab = call("new_project_tab")

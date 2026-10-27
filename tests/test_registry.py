@@ -105,6 +105,7 @@ IMPLEMENTED = {
     "add_fx_by_name",
     "set_fx_param",
     "get_fx_params",
+    "remove_fx",
     # recipes: named effect chains and Orpheus's own JSFX (spec 2026-10-27 §5)
     "list_effect_recipes",
     "apply_effect_recipe",

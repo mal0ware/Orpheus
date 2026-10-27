@@ -14,6 +14,8 @@ is listed in ``not_applied`` instead of being skipped quietly.
 from __future__ import annotations
 
 import json
+import math
+import re
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +24,78 @@ from orpheus_mcp.bridge import BridgeError
 from orpheus_mcp.tools.mix import load_param_maps, to_normalized
 
 SCHEMA_VERSION = 1
+
+# Units a plug-in shows as a plain number, so the value REAPER displays can be compared with the
+# recipe's (live, REAPER 7.83, 2026-10-27: maps had put ReaDelay at 317 ms for 95, Delay w/Tone
+# Control's feedback at +4.6 dB for -9, ReaEQ at 2935 Hz for 1800). Tolerance per unit.
+DIAL_UNITS = {"hz": 1.0, "ms": 1.0, "s": 0.05, "db": 0.3, "pct": 0.5, "oct": 0.03,
+              "cents": 0.5}
+_NUMBER = re.compile(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)|[-+]?inf", re.I)
+DIAL_STEPS = 20
+
+
+def shown_number(text: str | None) -> float | None:
+    """The number in a plug-in's display ("-9.0 dB", "316.7", "-inf"), or None."""
+    if not text:
+        return None
+    m = _NUMBER.search(str(text))
+    if not m:
+        return None
+    word = m.group(0).lower()
+    if word.endswith("inf"):
+        return -math.inf if word.startswith("-") else math.inf
+    return float(word)
+
+
+def _shown(bridge, track: str, fx_index: int, param_index: int) -> str | None:
+    info = bridge.call("get_fx_params", track=track, fx_index=fx_index)
+    row = next((p for p in info.get("params", []) if int(p.get("index", -1)) == param_index),
+               None)
+    return None if row is None else row.get("formatted")
+
+
+def dial_in(bridge, track: str, fx_index: int, param_index: int, target: float, unit: str,
+            first: float) -> tuple[float, str | None, bool]:
+    """Set ``param_index`` so the plug-in SHOWS ``target`` (in ``unit``): start at the map's
+    ``first`` guess, read the display back, and bisect the normalized value when it's off.
+    Returns (normalized, shown text, matched). A plug-in that shows no number (or REAPER builds
+    without formatted values) keeps the map's guess, unmatched."""
+    tol = max(DIAL_UNITS[unit], abs(target) * 0.01)
+
+    def at(n: float) -> tuple[float | None, str | None]:
+        bridge.call("set_fx_param", track=track, fx_index=fx_index, param_index=param_index,
+                    value=n)
+        text = _shown(bridge, track, fx_index, param_index)
+        return shown_number(text), text
+
+    got, text = at(first)
+    if got is None:
+        return first, text, False
+    if abs(got - target) <= tol:
+        return first, text, True
+    lo_v, _ = at(0.0)
+    hi_v, _ = at(1.0)
+    if lo_v is None or hi_v is None or lo_v == hi_v:
+        got, text = at(first)
+        return first, text, False
+    rising = hi_v > lo_v
+    lo, hi = 0.0, 1.0
+    best, best_err = first, abs(got - target)
+    for _ in range(DIAL_STEPS):
+        mid = (lo + hi) / 2
+        v, _t = at(mid)
+        if v is None:
+            break
+        if abs(v - target) < best_err:
+            best, best_err = mid, abs(v - target)
+        if abs(v - target) <= tol:
+            break
+        if (v < target) == rising:
+            lo = mid
+        else:
+            hi = mid
+    got, text = at(best)
+    return best, text, got is not None and abs(got - target) <= tol
 
 
 def recipes_path() -> Path:
@@ -170,16 +244,27 @@ def apply_recipe(
                                               f"expected {expect!r}: not written"})
                 continue
             normalized = to_normalized(float(value), pe)
+            unit = str(pe.get("unit") or "")
+            shown, matched = None, False
             try:
-                bridge.call("set_fx_param", track=track, fx_index=index,
-                            param_index=int(pe["index"]), value=normalized)
+                if unit in DIAL_UNITS:
+                    normalized, shown, matched = dial_in(bridge, track, index, int(pe["index"]),
+                                                         float(value), unit, normalized)
+                else:
+                    bridge.call("set_fx_param", track=track, fx_index=index,
+                                param_index=int(pe["index"]), value=normalized)
             except BridgeError as exc:
                 not_applied.append({"fx": fx, "param": param, "value": value,
                                     "reason": f"REAPER refused it: {exc}"})
                 continue
             row["params"].append({"param": param, "value": value, "unit": pe.get("unit"),
                                   "index": int(pe["index"]), "normalized": round(normalized, 6),
-                                  "live_verified": bool(pe.get("live_verified", False))})
+                                  "shown": shown, "matched": matched,
+                                  "live_verified": matched or bool(pe.get("live_verified",
+                                                                          False))})
+            if unit in DIAL_UNITS and shown is not None and not matched:
+                not_applied.append({"fx": fx, "param": param, "value": value,
+                                    "reason": f"REAPER shows {shown!r}: the nearest it would go"})
 
     unverified = sorted({e["fx"] for e in effects
                          if any(not p["live_verified"] for p in e["params"])})

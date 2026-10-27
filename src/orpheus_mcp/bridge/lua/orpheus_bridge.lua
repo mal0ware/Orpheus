@@ -643,6 +643,20 @@ end
 
 -- Set one FX param, NORMALIZED 0..1 (REAPER native). All dB/Hz/ms/ratio translation
 -- happens python-side, via data/fx_param_maps.json — this handler never sees real units.
+-- remove_fx (2026-10-27): take an effect off a track ("too much echo, take it off").
+HANDLERS.remove_fx = function(p)
+  local tr, terr = resolve_track(p.track)
+  if not tr then error(terr) end
+  local idx = tonumber(p.fx_index)
+  local n = reaper.TrackFX_GetCount(tr)
+  if not idx or idx < 0 or idx >= n then
+    error(string.format("remove_fx: no effect at index %s (the track has %d)", tostring(p.fx_index), n), 0)
+  end
+  local _, name = reaper.TrackFX_GetFXName(tr, idx, "")
+  if not reaper.TrackFX_Delete(tr, idx) then error("remove_fx: REAPER refused to remove " .. tostring(name), 0) end
+  return { track = reaper.GetTrackGUID(tr), removed = name or "", fx_count = reaper.TrackFX_GetCount(tr) }
+end
+
 HANDLERS.set_fx_param = function(p)
   local tr, err = resolve_track(p.track)
   if not tr then error(err) end

@@ -1117,6 +1117,15 @@ def make_handlers(project: FakeReaperProject) -> dict:
         tr.fx_chain.append(FakeFxInstance(name=name))
         return {"track": tr.guid, "fx_index": len(tr.fx_chain) - 1, "already_present": False}
 
+    def remove_fx(p):
+        tr = project.resolve_track(p["track"])
+        idx = int(p["fx_index"])
+        if not 0 <= idx < len(tr.fx_chain):
+            raise ValueError(f"remove_fx: no effect at index {idx} (the track has "
+                             f"{len(tr.fx_chain)})")
+        gone = tr.fx_chain.pop(idx)
+        return {"track": tr.guid, "removed": gone.name, "fx_count": len(tr.fx_chain)}
+
     def set_fx_param(p):
         tr = project.resolve_track(p["track"])
         fx_index = int(p["fx_index"])
@@ -1353,6 +1362,7 @@ def make_handlers(project: FakeReaperProject) -> dict:
         "add_marker": add_marker,
         "add_fx_by_name": add_fx_by_name,
         "set_fx_param": set_fx_param,
+        "remove_fx": remove_fx,
         "get_fx_params": get_fx_params,
         "render_track_region": render_track_region,
         "get_project_timeline": get_project_timeline,

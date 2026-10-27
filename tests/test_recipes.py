@@ -58,14 +58,17 @@ def test_recipe_file_names_the_required_recipes_and_maps_every_param():
                 assert pe["min"] <= value <= pe["max"], f"{name}: {step['fx']}.{param}={value}"
 
 
-def test_pa_announcement_is_band_limited_with_slap_and_a_big_space():
+def test_pa_announcement_is_band_limited_with_one_faint_slap_and_a_moderate_hall():
+    # owner, 2026-10-27: the first PA (95 ms slap + 420 ms echo + 3.2 s hall) echoed far too much
     chain = {s["fx"]: s["params"] for s in recipes.load_recipes()["recipes"]["pa_announcement"]
              ["chain"]}
     band = chain["RBJ Highpass/Lowpass Filters"]
     assert band == {"low_cut": 300, "high_cut": 3500}
-    assert "Saturation" in chain and chain["ReaDelay"]["time"] < 150
-    assert chain["Delay w/Tone Control"]["length"] > 250
-    assert "Reverb (Zita-Rev1 port)" in chain
+    assert "Saturation" in chain and "ReaDelay" not in chain
+    slap = chain["Delay w/Tone Control"]
+    assert slap["length"] < 150 and slap["feedback"] <= -24 and slap["mix"] <= 0.15
+    hall = chain["Reverb (Zita-Rev1 port)"]
+    assert hall["decay"] <= 2.0 and hall["mix"] <= 0.2
 
 
 def test_orpheus_jsfx_maps_match_their_slider_lines():
@@ -208,11 +211,10 @@ def test_apply_pa_announcement_adds_every_effect_in_order_and_sets_params(client
     assert got["applied"] is True and got["not_applied"] == []
     chain = project.resolve_track("Announcer").fx_chain
     assert [fx.name for fx in chain] == [
-        "RBJ Highpass/Lowpass Filters", "ReaEQ", "Saturation", "ReaDelay",
+        "RBJ Highpass/Lowpass Filters", "ReaEQ", "Saturation",
         "Delay w/Tone Control", "Reverb (Zita-Rev1 port)"]
     assert chain[0].params[0] == pytest.approx(0.3)                    # 300 Hz on 0..1000
     assert chain[0].params[1] == pytest.approx((3500 - 1000) / 21000)  # 3.5 kHz on 1k..22k
-    assert chain[3].params[3] == pytest.approx(95 / 3000)               # ReaDelay tap-1 time
     rows = {e["fx"]: e for e in got["effects"]}
     assert {p["param"] for p in rows["Reverb (Zita-Rev1 port)"]["params"]} == {
         "predelay", "decay", "damping", "mix"}
@@ -303,7 +305,7 @@ def test_apply_reports_an_effect_reaper_cannot_add(project, tmp_path):
                                    "pa_announcement")
     assert [r["fx"] for r in got["not_applied"]] == ["Delay w/Tone Control"]
     assert "couldn't add it" in got["not_applied"][0]["reason"]
-    assert len(got["effects"]) == 5
+    assert len(got["effects"]) == 4
 
 
 # --------------------------------------------------------------------------- MCP tools
@@ -336,3 +338,65 @@ async def test_recipe_tool_annotations(mcp_client):
     assert tools["find_instrument"].annotations.readOnlyHint is True
     assert tools["fetch_instrument"].annotations.destructiveHint is True
     assert tools["load_library_instrument"].annotations.destructiveHint is True
+
+
+# --------------------------------------------------------------------------- dial-in
+
+
+def _displaying(project: FakeReaperProject, show) -> dict:
+    """The named fake, with each param's value shown as the plug-in would: ``show(fx_name,
+    index, normalized)`` returns the display text."""
+    handlers = _named_handlers(project)
+    named = handlers["get_fx_params"]
+
+    def get_fx_params(p):
+        res = named(p)
+        for row in res["params"]:
+            row["formatted"] = show(res["fx_name"], row["index"], row["value"])
+        return res
+
+    handlers["get_fx_params"] = get_fx_params
+    return handlers
+
+
+def test_shown_number_reads_plugin_displays():
+    assert recipes.shown_number("-9.0 dB") == -9.0
+    assert recipes.shown_number("316.7") == 316.7
+    assert recipes.shown_number("+4.6") == 4.6
+    assert recipes.shown_number("-inf") == float("-inf")
+    assert recipes.shown_number("ON") is None and recipes.shown_number(None) is None
+
+
+def test_a_wrong_map_is_corrected_from_what_the_plugin_shows(project, tmp_path):
+    """Live, 2026-10-27: Delay w/Tone Control's feedback map gave +4.6 dB for -9 dB, a runaway
+    echo. The plug-in here shows feedback on -6..+6 dB and length on 0..4000 ms, unlike the map;
+    dialing in lands on the recipe's values anyway."""
+    def show(fx, index, n):
+        if fx == "Delay w/Tone Control" and index == 1:
+            return f"{-6 + 12 * n:.1f}"            # feedback, dB
+        if fx == "Delay w/Tone Control" and index == 0:
+            return f"{4000 * n:.1f}"               # length, ms
+        return None
+
+    with FakeReaperBridge(tmp_path / "d", _displaying(project, show)):
+        got = recipes.apply_recipe(BridgeClient(bridge_dir=tmp_path / "d"), "Announcer",
+                                   "pa_announcement",
+                                   adjust={"Delay w/Tone Control": {"feedback": -3}})
+    slap = next(e for e in got["effects"] if e["fx"] == "Delay w/Tone Control")
+    rows = {r["param"]: r for r in slap["params"]}
+    assert rows["length"]["matched"] and abs(float(rows["length"]["shown"]) - 110) <= 1.1
+    assert rows["feedback"]["matched"] and abs(float(rows["feedback"]["shown"]) + 3) <= 0.3
+    assert rows["length"]["live_verified"] is True
+    fx = project.resolve_track("Announcer").fx_chain[3]
+    assert -6 + 12 * fx.params[1] == pytest.approx(-3, abs=0.3)   # what REAPER really holds
+
+
+def test_a_value_the_plugin_cannot_reach_is_reported(project, tmp_path):
+    def show(fx, index, n):
+        return f"{-6 + 12 * n:.1f}" if fx == "Delay w/Tone Control" and index == 1 else None
+
+    with FakeReaperBridge(tmp_path / "r", _displaying(project, show)):
+        got = recipes.apply_recipe(BridgeClient(bridge_dir=tmp_path / "r"), "Announcer",
+                                   "pa_announcement")   # feedback -30 dB, below this -6 floor
+    miss = [r for r in got["not_applied"] if r.get("param") == "feedback"]
+    assert miss and "nearest it would go" in miss[0]["reason"]

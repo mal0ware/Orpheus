@@ -55,15 +55,14 @@
   },
   "recipes": {
     "pa_announcement": {
-      "description": "A station PA: a horn speaker's narrow band (about 300 Hz to 3.5 kHz) with a honky mid bump, light grit, a short slap off the platform roof, a darker far-wall echo, and a big hall behind it.",
+      "description": "A station PA: a horn speaker's narrow band (about 300 Hz to 3.5 kHz) with a honky mid bump, light grit, one faint short slap off the platform roof, and a moderate hall behind it. (Owner, 2026-10-27: the first version echoed far too much.)",
       "use_for": ["announcement", "public address", "station tannoy", "megaphone-ish intro voice"],
       "chain": [
         {"fx": "RBJ Highpass/Lowpass Filters", "params": {"low_cut": 300, "high_cut": 3500}},
-        {"fx": "ReaEQ", "params": {"freq": 1800, "gain": 4, "q": 1.2}},
+        {"fx": "ReaEQ", "params": {"freq": 1800, "gain": 3, "q": 1.2}},
         {"fx": "Saturation", "params": {"drive": 25, "mix": 1.0}},
-        {"fx": "ReaDelay", "params": {"time": 95, "feedback": 0.15, "level": 0.35}},
-        {"fx": "Delay w/Tone Control", "params": {"length": 420, "feedback": -9, "bass_gain": -12, "bass_freq": 400, "treble_gain": -9, "treble_freq": 2500, "mix": 0.25}},
-        {"fx": "Reverb (Zita-Rev1 port)", "params": {"predelay": 60, "decay": 3.2, "damping": 4000, "mix": 0.3}}
+        {"fx": "Delay w/Tone Control", "params": {"length": 110, "feedback": -30, "bass_gain": -12, "bass_freq": 400, "treble_gain": -9, "treble_freq": 2500, "mix": 0.12}},
+        {"fx": "Reverb (Zita-Rev1 port)", "params": {"predelay": 25, "decay": 1.8, "damping": 4000, "mix": 0.15}}
       ]
     },
     "telephone": {
