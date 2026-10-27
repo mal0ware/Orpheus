@@ -135,7 +135,8 @@ def apply_recipe(
                                 "Effects/Orpheus folder: run install_orpheus_jsfx"})
             continue
         try:
-            added = bridge.call("add_fx_by_name", track=track, name=fx)
+            add_as = jsfx.add_name(fx) if entry.get("orpheus_jsfx") else fx
+            added = bridge.call("add_fx_by_name", track=track, name=add_as)
             info = bridge.call("get_fx_params", track=track, fx_index=added["fx_index"])
         except BridgeError as exc:
             not_applied.append({"fx": fx, "reason": f"REAPER couldn't add it: {exc}"})

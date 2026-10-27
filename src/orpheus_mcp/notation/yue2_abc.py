@@ -13,7 +13,6 @@ standard ABC readers such as music21 (per letter AND octave) read the same pitch
 
 from __future__ import annotations
 
-import math
 import re
 from bisect import bisect_right
 from dataclasses import dataclass, field
@@ -408,12 +407,10 @@ class ScorePart:
 
 
 def _ramp_seconds(quarters: float, a: float, b: float) -> float:
-    """Seconds for ``quarters`` QN gliding from ``a`` to ``b`` BPM, linear per quarter note (an
-    estimate of REAPER's ramp; Orpheus never times audio against it)."""
-    if abs(b - a) < 1e-9:
-        return quarters * 60.0 / a
-    k = (b - a) / quarters
-    return 60.0 / k * math.log(b / a)
+    """Seconds for ``quarters`` QN gliding from ``a`` to ``b`` BPM. REAPER's glide is linear in
+    time (live, REAPER 7.83, 2026-10-27: 92 -> 70 BPM over 8 QN took 5.926 s), so the average
+    tempo is the plain mean of the two."""
+    return quarters * 120.0 / (a + b)
 
 
 def split_parts(sheet: LeadSheet, first: int = 0, stop: int | None = None) -> list[ScorePart]:

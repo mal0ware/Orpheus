@@ -27,9 +27,29 @@ a final chorus up a step, an outro that slows to 70) found three gaps. Spec:
 - Tests: Lua tempo-map suite (69 checks) and import-onto-track checks; Python tests for the map,
   section changes and the full sketch through the fake bridge and fake CLI.
 
-**Live checks owed (REAPER 7.83):** `set_tempo_map` placement by measure, deleting markers,
-the linear ramp's curve; a sketch in parts landing on one track; a real YuE2 render with a meter
-and key change inside the score, and with `variations` from a replay.
+**Live checks, REAPER 7.83, in the owner's scratch `test.rpp`** (through a freshly started
+server: this session's own Orpheus connection kept the old tools after `/mcp` reconnect):
+- **`set_tempo_map`:** 6/8 from bar 9, 4/4 + ramp from bar 11, 70 BPM at bar 13. Bars 9, 10, 11
+  at 20.870 / 22.826 / 24.783 s exactly; the 6/8 bars are 3 QN. **REAPER's ramp is linear in
+  time** (bars 11-13: 5.926 s = 8 x 120 / (92 + 70); bar 12 read 81.74 BPM), not per beat: the
+  drift estimate and the fake now use that.
+- **YuE2 across a meter and key change:** the bridge line in 6/8 and the first final-chorus line in
+  F, one score (`M:6/8` header, `M:4/4` + `K:F` in both voices), landed at bar 9 and ended on its
+  own (10.0 s). `variations=2` re-sang the replay's 250 semantic tokens with the planning stage
+  skipped. (The variation's NAR steps ran 7x slower because a game was holding the GPU.)
+- **Instruments:** glockenspiel, soft upright piano and tubular bells fetched with the owner's yes
+  (55 files, 30.4 MB, every hash checked). Glockenspiel (6 zones) and soft piano (30 zones)
+  loaded and rendered audible. Levels: glockenspiel peaks -26 dBFS (raise it, as its note says);
+  a four-note soft-piano chord at velocity 60 peaks +5 dBFS (turn it down).
+- **Recipes:** `pa_announcement` added all six effects, nothing refused; the sketch then peaked
+  +3.3 dBFS, so the chain needs an output trim in a mix. **A fresh JSFX can't be added by its
+  desc** until REAPER indexes it: `JS:Orpheus/orpheus_tape_wobble.jsfx` works and reports
+  `JS: Orpheus Tape Wobble`, so recipes now add Orpheus JSFX by path. Its sliders read back.
+- **`render_track_region` timed out** on a 10 s region (the 2 s default wait; the WAV was written
+  after): it now waits 15 s + 3x the region.
+
+Still owed: the tape wobble and the stock JSFX maps (RBJ filters, Delay w/Tone Control, Zita
+reverb) by ear; the cello's octave; a sketch in parts landing on one track (tempo jump, not a ramp).
 
 ---
 

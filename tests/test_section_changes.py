@@ -110,8 +110,8 @@ def test_parts_split_at_tempo_changes_and_ramps_end_a_part():
     assert [(t.sections, t.start_bar, t.tempo_bpm) for t in parts] == [
         (["Intro"], 1, 72.0), (["Verse", "Chorus", "Outro"], 3, 90.0), (["Tag"], 15, 60.0)]
     assert parts[1].drift_s < 0 and "ahead of the bars" in (parts[1].note or "")
-    # 16 QN sung at 90 = 10.67 s; REAPER's glide 90 -> 60 parts about 12.98 s
-    assert parts[1].drift_s == pytest.approx(16 * 60 / 90 - 16 * 60 / -30 * -0.405465, abs=0.01)
+    # 16 QN sung at 90 = 10.67 s; REAPER's glide 90 -> 60 is linear in time: 16 * 120 / 150
+    assert parts[1].drift_s == pytest.approx(16 * 60 / 90 - 16 * 120 / 150, abs=0.01)
     sub = part_sheet(resolved, parts[2])
     assert sub.tempo_bpm == 60.0 and [s.name for s in sub.sections] == ["Tag"]
 

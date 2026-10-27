@@ -11,6 +11,7 @@ from fastmcp import FastMCP
 from pydantic import Field
 
 from orpheus_mcp.bridge import BridgeClient
+from orpheus_mcp.bridge.client import DEFAULT_TIMEOUT_S
 
 # The render output directory: a `renders/` subdir of the same cache root the analysis
 # CacheFS uses (~/.orpheus_cache, overridable via ORPHEUS_CACHE_DIR — the value of
@@ -67,7 +68,11 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:
             raise ValueError(f"end_s ({end_s}) must be greater than start_s ({start_s})")
         out_dir = _renders_dir()
         basename = _basename_for(track, start_s, end_s)
-        result = BridgeClient().call(
+        # A render takes longer than the 2 s default on a long region or a busy machine (live,
+        # 2026-10-27: a 10 s region with reverbs answered after the WAV was written), so wait
+        # in proportion to the region.
+        wait_s = max(DEFAULT_TIMEOUT_S, 15.0 + 3.0 * (end_s - start_s))
+        result = BridgeClient(timeout_s=wait_s).call(
             "render_track_region",
             track=track,
             start_s=start_s,

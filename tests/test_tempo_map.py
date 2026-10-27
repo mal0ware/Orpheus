@@ -87,16 +87,17 @@ def test_bar_times_follow_tempo_changes(client):
     assert client.call("get_bar_time", bar=6)["bpm"] == pytest.approx(60.0)
 
 
-def test_a_ramp_glides_to_the_next_tempo(project):
-    project.tempo = 120.0
-    project.tempo_changes = [(2, 120.0, True), (3, 60.0, False)]
-    # bar 2 is QN 4-8, gliding 120 -> 60 per quarter note: 60/k * ln(b/a) with k = -15 bpm/QN
-    import math
-    ramp_s = 60.0 / -15.0 * math.log(60.0 / 120.0)
-    assert project.qn_to_time(8.0) == pytest.approx(2.0 + ramp_s)
-    assert project.tempo_at_qn(6.0) == pytest.approx(90.0)
-    assert project.time_to_qn(project.qn_to_time(7.0)) == pytest.approx(7.0)
-    assert project.bar_beat_at(project.qn_to_time(9.0)) == (3, pytest.approx(2.0))
+def test_a_ramp_glides_to_the_next_tempo_linearly_in_time(project):
+    # REAPER, live 2026-10-27: 92 -> 70 BPM over bars 11-13 (8 QN) took 5.926 s, and bar 12
+    # (half the beats) read 81.74 BPM: a glide linear in time, not per beat.
+    project.tempo = 92.0
+    project.tempo_changes = [(11, 92.0, True), (13, 70.0, False)]
+    t11 = project.qn_to_time(40.0)
+    assert t11 == pytest.approx(40 * 60 / 92)
+    assert project.qn_to_time(48.0) - t11 == pytest.approx(5.926, abs=1e-3)
+    assert project.tempo_at_qn(44.0) == pytest.approx(81.74, abs=0.01)
+    assert project.time_to_qn(project.qn_to_time(45.5)) == pytest.approx(45.5)
+    assert project.bar_beat_at(project.qn_to_time(49.0)) == (13, pytest.approx(2.0))
 
 
 def test_replace_false_adds_to_the_map(client, project):

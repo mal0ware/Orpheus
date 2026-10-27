@@ -29,6 +29,13 @@ EFFECTS: dict[str, str] = {
 }
 
 
+def add_name(fx: str) -> str:
+    """The name to add an Orpheus JSFX by: its path under Effects. REAPER finds a JSFX by its
+    desc only after it has indexed the file, which a fresh install hasn't (live, REAPER 7.83,
+    2026-10-27: "Orpheus Tape Wobble" was refused, "JS:Orpheus/orpheus_tape_wobble.jsfx" added)."""
+    return f"JS:{'/'.join(SUBDIR[1:])}/{EFFECTS[fx]}"
+
+
 def bundled_files() -> list[Path]:
     return sorted(BUNDLED_DIR / name for name in EFFECTS.values())
 

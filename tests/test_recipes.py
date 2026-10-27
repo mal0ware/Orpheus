@@ -176,7 +176,7 @@ def _named_handlers(project: FakeReaperProject) -> dict:
 
     def get_fx_params(p):
         res = plain(p)
-        known = names.get(res["fx_name"], {})
+        known = names.get(res["fx_name"]) or names.get(res["fx_name"].removeprefix("JS: "), {})
         top = max(known, default=-1)
         params = {row["index"]: row for row in res["params"]}
         for i in range(top + 1):
@@ -258,7 +258,8 @@ def test_apply_tape_wobble_installs_the_jsfx_first(client, project, resource):
     assert got["jsfx_install"]["installed"] == ["orpheus_tape_wobble.jsfx"]
     assert got["applied"] is True
     wobble = project.resolve_track("Announcer").fx_chain[0]
-    assert wobble.name == "Orpheus Tape Wobble"
+    # added by its path (REAPER hasn't indexed a fresh JSFX by desc), reported by its desc
+    assert wobble.name == "JS: Orpheus Tape Wobble"
     assert wobble.params[0] == pytest.approx(9 / 50)            # wow depth, cents on 0..50
     assert wobble.params[1] == pytest.approx((0.6 - 0.2) / 3.8)  # wow rate on 0.2..4 Hz
 

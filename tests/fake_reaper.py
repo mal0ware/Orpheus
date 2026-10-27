@@ -153,8 +153,8 @@ class FakeReaperProject:
     # bar_start_qn goes through TimeMap2_beatsToTime).
     meter_changes: list[tuple[int, int, int]] = field(default_factory=list)
     # Tempo changes as (bar, bpm, ramp), each from that bar's line on (spec 2026-10-27 §2);
-    # bar 1 uses ``tempo`` / ``tempo_ramp``. A ramp glides to the next change's tempo. The fake
-    # ramps linearly per quarter note; REAPER's own curve is REAPER's (checked live).
+    # bar 1 uses ``tempo`` / ``tempo_ramp``. A ramp glides to the next change's tempo linearly in
+    # TIME, as REAPER does (live, 7.83, 2026-10-27: 92 -> 70 BPM over 8 QN took 5.926 s).
     tempo_changes: list[tuple[int, float, bool]] = field(default_factory=list)
     tempo_ramp: bool = False
     # REAPER-sync identity + transport (get_project_timeline / get_project_snapshot).
@@ -245,20 +245,23 @@ class FakeReaperProject:
     @staticmethod
     def _seg_time(q: float, length: float, a: float, b: float) -> float:
         """Seconds for the first ``q`` quarter notes of a piece ``length`` QN long whose tempo
-        goes linearly (per QN) from ``a`` to ``b`` BPM."""
+        glides linearly in time from ``a`` to ``b`` BPM (it lasts T = 120 * length / (a + b) s,
+        and q(t) = (a t + (b - a) t^2 / 2T) / 60)."""
         if q <= 0:
             return 0.0
         if abs(b - a) < 1e-12 or math.isinf(length):
             return q * 60.0 / a
-        k = (b - a) / length  # bpm per QN
-        return 60.0 / k * math.log((a + k * q) / a)
+        total = 120.0 * length / (a + b)
+        c = (b - a) / (2.0 * total)  # q(t) * 60 = a t + c t^2
+        return (-a + math.sqrt(a * a + 4.0 * c * 60.0 * q)) / (2.0 * c)
 
     def tempo_at_qn(self, qn: float) -> float:
         for start, end, a, b in self._tempo_segments():
             if math.isinf(end) or qn < end - 1e-12:
                 if math.isinf(end) or abs(b - a) < 1e-12:
                     return a
-                return a + (b - a) * (qn - start) / (end - start)
+                total = 120.0 * (end - start) / (a + b)
+                return a + (b - a) * self._seg_time(qn - start, end - start, a, b) / total
         return float(self.tempo)  # pragma: no cover - the last piece is open
 
     def qn_to_time(self, qn: float) -> float:
@@ -277,8 +280,8 @@ class FakeReaperProject:
                 left = t - elapsed
                 if math.isinf(end) or abs(b - a) < 1e-12:
                     return start + left * a / 60.0
-                k = (b - a) / (end - start)
-                return start + a * (math.exp(k * left / 60.0) - 1.0) / k
+                total = 120.0 * (end - start) / (a + b)
+                return start + (a * left + (b - a) * left * left / (2.0 * total)) / 60.0
             elapsed += seg_t
         return 0.0  # pragma: no cover - the last piece is open
 
@@ -1100,6 +1103,14 @@ def make_handlers(project: FakeReaperProject) -> dict:
     def add_fx_by_name(p):
         tr = project.resolve_track(p["track"])
         name = p["name"]
+        # A JSFX added by its path under Effects reports its desc, as REAPER does (live, 7.83,
+        # 2026-10-27: "JS:Orpheus/orpheus_tape_wobble.jsfx" came back as "JS: Orpheus Tape Wobble").
+        if name.startswith("JS:") and "/" in name:
+            from orpheus_mcp.jsfx import EFFECTS
+            by_file = {file: desc for desc, file in EFFECTS.items()}
+            desc = by_file.get(name.rsplit("/", 1)[-1])
+            if desc:
+                name = f"JS: {desc}"
         for i, existing_fx in enumerate(tr.fx_chain):
             if existing_fx.name == name:
                 return {"track": tr.guid, "fx_index": i, "already_present": True}
