@@ -355,6 +355,14 @@ def zones_for(
             f"library instrument {inst['id']!r} is not fetched: {sfz} is missing. "
             f"Run fetch_instrument({inst['id']!r}, confirm=True) after the owner agrees."
         )
+    missing = [f["path"] for f in inst["files"] if not _file_ok(base / f["path"], f,
+                                                                full_check=False)]
+    if missing:
+        raise FileNotFoundError(
+            f"library instrument {inst['id']!r} is only partly fetched: {len(missing)} of "
+            f"{len(inst['files'])} files are missing or incomplete (first: {missing[0]}). Run "
+            f"fetch_instrument({inst['id']!r}, confirm=True) again."
+        )
     text = sfz.read_text(encoding="utf-8", errors="replace")
     zones = _zones_from(layer_regions(text, inst), inst, sfz.parent)
     for z in zones:

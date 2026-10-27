@@ -51,12 +51,24 @@ def mcp_client(project, tmp_path, monkeypatch):
         yield Client(mcp)
 
 
-def _place_sfz(lib_dir: Path, instrument_id: str) -> dict:
-    """Put the pinned SFZ text where a fetch would (zones need only the SFZ, not samples)."""
+def _place_sfz(lib_dir: Path, instrument_id: str, *, samples: bool = True) -> dict:
+    """Lay an instrument out the way a fetch would: the pinned SFZ text, and (unless
+    ``samples=False``) every other pinned file as zeros of its pinned size."""
     inst = library.get_instrument(instrument_id)
-    dest = lib_dir / inst["id"] / inst["sfz"]
+    base = lib_dir / inst["id"]
+    for f in inst["files"] if samples else []:
+        path = base / f["path"]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("wb") as fh:
+            fh.truncate(f["size"])
+    dest = base / inst["sfz"]
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy(FIX / f"{instrument_id}.sfz", dest)
+    with dest.open("r+b") as fh:  # a Windows checkout's CRLF must not change the size
+        data = fh.read().replace(b"\r\n", b"\n")
+        fh.seek(0)
+        fh.write(data)
+        fh.truncate()
     return inst
 
 
@@ -201,6 +213,14 @@ def test_load_library_instrument_passes_on_level_and_pitch_warnings(client, proj
     assert res["zones_added"] == 11
     assert res["suggested_track_gain_db"] == 4.8
     assert any("cents off pitch" in n for n in res["notes"])
+
+
+def test_load_library_instrument_refuses_a_partial_fetch(client, project, lib_dir):
+    _place_sfz(lib_dir, "harp", samples=False)
+    project.tracks.append(_make_track(project, "Harp"))
+    with pytest.raises(FileNotFoundError, match=r"only partly fetched: 25 of 26 files"):
+        load_instrument(client, "Harp", {"kind": "library", "name": "harp"})
+    assert project.resolve_track("Harp").fx == []
 
 
 async def test_load_library_instrument_explains_a_missing_fetch(mcp_client, project):
