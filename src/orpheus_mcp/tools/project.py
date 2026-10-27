@@ -105,7 +105,8 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG
         """Save the current REAPER project: in place, or as ``path`` (a full path ending in
         .rpp; its folder is made if missing), which then becomes the project's file. Returns
         the saved path. Ask the user before saving somewhere new."""
-        return BridgeClient().call("save_project", path=path)
+        # send the path only when there is one: a JSON null arrives in Lua as a value, not nil
+        return BridgeClient().call("save_project", **({"path": path} if path else {}))
 
     # get_fx_params graduated to a real implementation in orpheus_mcp.tools.mix
     # (Task 11.1, §8 step 3) — no longer stubbed here.
