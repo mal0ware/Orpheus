@@ -384,7 +384,7 @@ def test_a_wrong_map_is_corrected_from_what_the_plugin_shows(project, tmp_path):
                                    adjust={"Delay w/Tone Control": {"feedback": -3}})
     slap = next(e for e in got["effects"] if e["fx"] == "Delay w/Tone Control")
     rows = {r["param"]: r for r in slap["params"]}
-    assert rows["length"]["matched"] and abs(float(rows["length"]["shown"]) - 110) <= 1.1
+    assert rows["length"]["matched"] and abs(float(rows["length"]["shown"]) - 120) <= 1.2
     assert rows["feedback"]["matched"] and abs(float(rows["feedback"]["shown"]) + 3) <= 0.3
     assert rows["length"]["live_verified"] is True
     fx = project.resolve_track("Announcer").fx_chain[3]

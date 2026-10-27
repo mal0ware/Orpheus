@@ -61,7 +61,7 @@
         {"fx": "RBJ Highpass/Lowpass Filters", "params": {"low_cut": 300, "high_cut": 3500}},
         {"fx": "ReaEQ", "params": {"freq": 1800, "gain": 3, "q": 1.2}},
         {"fx": "Saturation", "params": {"drive": 25, "mix": 1.0}},
-        {"fx": "Delay w/Tone Control", "params": {"length": 110, "feedback": -30, "bass_gain": -12, "bass_freq": 400, "treble_gain": -9, "treble_freq": 2500, "mix": 0.12}},
+        {"fx": "Delay w/Tone Control", "params": {"length": 120, "feedback": -30, "bass_gain": -12, "bass_freq": 400, "treble_gain": -9, "treble_freq": 2500, "mix": 0.12}},
         {"fx": "Reverb (Zita-Rev1 port)", "params": {"predelay": 25, "decay": 1.8, "damping": 4000, "mix": 0.15}}
       ]
     },
