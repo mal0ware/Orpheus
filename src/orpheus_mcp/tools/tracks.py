@@ -36,9 +36,12 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:
         files: list[str],
         at_s: Annotated[float, Field(ge=0)] = 0.0,
         name_prefix: str | None = None,
+        track: str | None = None,
     ) -> dict:
         """Import LOCAL AUDIO FILES the user names as new tracks — the programmatic
-        equivalent of drag-and-drop. Returns ``{imported, failed}``.
+        equivalent of drag-and-drop. Returns ``{imported, failed}``. With ``track`` (a name,
+        1-based index or GUID), the items go onto that existing track instead, which is left
+        as it is otherwise.
 
         Each file becomes ONE new track appended at the end (named ``name_prefix`` +
         the file's basename without extension) carrying one media item placed at
@@ -70,6 +73,8 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:
         params: dict = {"files": [str(f) for f in files], "at_s": float(at_s)}
         if name_prefix is not None:
             params["name_prefix"] = name_prefix
+        if track is not None:
+            params["track"] = track
         result = BridgeClient().call("import_audio_files", **params)
         # `or []`: the bridge's minimal JSON encoder emits an EMPTY Lua table as `{}`
         # (an object), so an all-succeeded import can deliver `failed` as {} not [].
