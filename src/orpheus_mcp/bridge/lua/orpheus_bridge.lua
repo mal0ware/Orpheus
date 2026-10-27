@@ -708,7 +708,18 @@ HANDLERS.save_project = function(p)
     if not path:lower():match("%.rpp$") then error("save_project: the path must end in .rpp", 0) end
     local dir = path:match("^(.*)[/\\][^/\\]+$")
     if dir and reaper.RecursiveCreateDirectory then reaper.RecursiveCreateDirectory(dir, 0) end
+    -- Main_SaveProjectEx writes a COPY (live, REAPER 7.83, 2026-10-27: the file appeared but the
+    -- tab stayed untitled), so open that file in this tab to make it the project's own file.
     reaper.Main_SaveProjectEx(0, path, 0)
+    local _, now = reaper.EnumProjects(-1)
+    local function same(a, b) return tostring(a):gsub("\\", "/"):lower() == tostring(b):gsub("\\", "/"):lower() end
+    if not same(now or "", path) then
+      reaper.Main_openProject("noprompt:" .. path)
+      local _, after = reaper.EnumProjects(-1)
+      if not same(after or "", path) then
+        error("save_project: saved " .. path .. " but REAPER did not open it in this tab", 0)
+      end
+    end
   else
     reaper.Main_SaveProject(0, false)
   end

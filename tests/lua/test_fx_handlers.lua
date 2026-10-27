@@ -111,8 +111,13 @@ reaper = {
   end,
   EnumProjects = function() return "PROJ", proj.path end,
   GetProjectName = function() return proj.name end,
+  -- like REAPER: writes a copy, the tab keeps its own (here: no) file
   Main_SaveProjectEx = function(_, path, options)
     proj.saved_as, proj.save_options = path, options
+  end,
+  Main_openProject = function(name)
+    proj.opened = name
+    local path = name:gsub("^noprompt:", "")
     proj.path, proj.name = path, path:match("([^/\\]+)$")
   end,
   Main_SaveProject = function(_, force) proj.saved_plain = (force == false) end,
@@ -212,6 +217,8 @@ local saved = call("save_project", { path = "C:/songs/Attention, Please/Attentio
 eq(saved.ok, true, "save as ok: " .. tostring(saved.error))
 eq(proj.saved_as, "C:/songs/Attention, Please/Attention, Please.rpp", "Main_SaveProjectEx path")
 eq(proj.save_options, 0, "a plain project save, not a track template")
+eq(proj.opened, "noprompt:C:/songs/Attention, Please/Attention, Please.rpp",
+  "the copy is opened in this tab without a prompt, so the tab becomes that project")
 eq(saved.result.project_name, "Attention, Please.rpp", "reports the saved project")
 eq(call("save_project", {}).ok, true, "save in place ok")
 eq(proj.saved_plain, true, "Main_SaveProject without a prompt")
