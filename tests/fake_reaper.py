@@ -102,6 +102,24 @@ class FakeMediaItem:
     take_volume: float = 1.0
     fade_out: float = 0.0  # D_FADEOUTLEN, seconds (render_sketch fades a cut-off sketch)
     guid: str = field(default_factory=_next_item_guid)
+    # The take's stretch markers (set_stretch_markers) as (position in the item, source
+    # position) seconds, in order; B_PPITCH; and B_LOOPSRC (REAPER loops a source by default).
+    stretch_markers: list[tuple[float, float]] = field(default_factory=list)
+    preserve_pitch: bool = False
+    loop_source: bool = True
+
+    def plays_at(self, src_s):
+        """Project seconds where the item plays each source moment: linear between its
+        stretch markers, at rate 1 outside them (or straight through with none)."""
+        src = np.atleast_1d(np.asarray(src_s, dtype=float))
+        if not self.stretch_markers:
+            return self.position + src - self.start_offs
+        pos = np.array([m[0] for m in self.stretch_markers]) + self.position
+        sp = np.array([m[1] for m in self.stretch_markers])
+        out = np.interp(src, sp, pos)
+        out[src < sp[0]] = pos[0] + src[src < sp[0]] - sp[0]
+        out[src > sp[-1]] = pos[-1] + src[src > sp[-1]] - sp[-1]
+        return out
 
 
 @dataclass
@@ -1022,6 +1040,73 @@ def make_handlers(project: FakeReaperProject) -> dict:
             "delta_s": delta,
         }
 
+    def set_stretch_markers(p):
+        """The executable spec for the Lua handler: same checks, same result shape."""
+        tr = project.resolve_track(p["track"])
+        idx = int(p.get("item") or 1)
+        if not 1 <= idx <= len(tr.items) + len(tr.takes):
+            raise ValueError(f"set_stretch_markers: no item {idx} on the track "
+                             f"(it has {len(tr.items) + len(tr.takes)})")
+        if idx > len(tr.items):
+            raise ValueError("set_stretch_markers: a MIDI take can't be stretched")
+        item = sorted(tr.items, key=lambda it: it.position)[idx - 1]
+        if abs(item.playrate - 1.0) > 1e-9:
+            raise ValueError(f"set_stretch_markers: the take plays at rate {item.playrate:g}; "
+                             "only rate 1 is supported")
+        marks = list(p.get("markers") or [])
+        if not marks:
+            raise ValueError("set_stretch_markers: markers is required")
+        if len(marks) > 4096:
+            raise ValueError(f"set_stretch_markers: too many markers ({len(marks)}, at most 4096)")
+        src_len = _source_length_s(item.source_file)
+        asked: list[tuple[float, float]] = []
+        for i, m in enumerate(marks, start=1):
+            if m.get("src_s") is None or m.get("pos_s") is None:
+                raise ValueError(f"set_stretch_markers: marker {i} needs src_s and pos_s")
+            s, q = float(m["src_s"]), float(m["pos_s"])
+            if s < 0:
+                raise ValueError(f"set_stretch_markers: marker {i} is before the source's start")
+            if s > src_len + 1e-3:
+                raise ValueError(f"set_stretch_markers: marker {i} is past the source's end "
+                                 f"({s:.3f} s > {src_len:.3f} s)")
+            if asked and (s <= asked[-1][0] or q <= asked[-1][1]):
+                raise ValueError("set_stretch_markers: markers must rise in both src_s and "
+                                 f"pos_s (marker {i})")
+            asked.append((s, q))
+        position = p.get("position_s")
+        length = p.get("length_s")
+        start_offset = p.get("start_offset_s")
+        if length is not None and float(length) <= 0:
+            raise ValueError("set_stretch_markers: length_s must be above 0")
+        if start_offset is not None and float(start_offset) < 0:
+            raise ValueError("set_stretch_markers: start_offset_s must be 0 or more")
+        item_pos = float(position) if position is not None else item.position
+        if asked[0][1] < item_pos - 1e-6:
+            raise ValueError(f"set_stretch_markers: the first marker ({asked[0][1]:.3f} s) is "
+                             f"before the item's start ({item_pos:.3f} s)")
+        desc = f"Orpheus: {len(asked)} stretch markers on {tr.name}"
+        project.undo_events.append(("begin", desc))
+        try:
+            item.position = item_pos
+            if length is not None:
+                item.length = float(length)
+            if start_offset is not None:
+                item.start_offs = float(start_offset)
+            item.loop_source = False
+            item.preserve_pitch = p.get("preserve_pitch") is not False
+            kept = list(item.stretch_markers) if p.get("keep") is True else []
+            item.stretch_markers = sorted(kept + [(q - item_pos, s) for s, q in asked])
+        finally:
+            project.undo_events.append(("end", desc))
+        back = [(item_pos + pos, src) for pos, src in item.stretch_markers]
+        moved = 0.0 if p.get("keep") is not True else None
+        return {"track_guid": tr.guid, "item": idx, "markers_set": len(asked), "refused": [],
+                "stretch_markers": len(back), "readback_moved_s": moved,
+                "first": {"src_s": back[0][1], "pos_s": back[0][0]},
+                "last": {"src_s": back[-1][1], "pos_s": back[-1][0]},
+                "position_s": item.position, "length_s": item.length,
+                "start_offset_s": item.start_offs, "preserve_pitch": item.preserve_pitch}
+
     def add_sampler_zones(p):
         tr = project.resolve_track(p["track"])
         zones = p.get("zones") or []
@@ -1477,6 +1562,7 @@ def make_handlers(project: FakeReaperProject) -> dict:
         "clone_track_items": clone_track_items,
         "set_track_params": set_track_params,
         "nudge_take_offset": nudge_take_offset,
+        "set_stretch_markers": set_stretch_markers,
         "refresh_media": refresh_media,
         "move_track": move_track,
         "set_track_color": set_track_color,

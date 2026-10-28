@@ -11,7 +11,8 @@ YuE2 doesn't hold its score's tempo (take 8602 of "Attention, Please" ran about 
 by 100 s), so ``align_vocal_take`` (2026-10-28) moves a take's vocal onto REAPER's bars phrase by
 phrase (``analysis.vocal_align``). It works on any sung take of a lead sheet, so it needs only
 librosa, not the YuE2 opt-in; ``render_sketch(measure_drift=True)`` reports how far each take
-strayed."""
+strayed. A band never pauses, so ``align_stem_take`` (2026-10-28) puts a take's other stems on
+the bars with REAPER's stretch markers instead (``analysis.stem_stretch``)."""
 
 from __future__ import annotations
 
@@ -22,7 +23,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import numpy as np
 from fastmcp import FastMCP
@@ -481,11 +482,56 @@ def _load_sheet(sheet: LeadSheet | dict | None, sheet_path: str | Path | None) -
     return sheet if isinstance(sheet, LeadSheet) else LeadSheet.model_validate(sheet)
 
 
+@dataclass
+class _TakeScore:
+    """What a take sings: its file, its sketch.json (if a render_sketch take), the sheet, the
+    chosen sections and the steady tempo of its score."""
+
+    path: Path
+    meta: dict | None
+    sheet: LeadSheet
+    settings: list[SectionSettings]
+    first: int
+    stop: int
+    bpm: float
+    melody: va.Melody
+    warnings: list[str]
+
+
+def _take_score(file: str | Path, sheet: LeadSheet | dict | None, *,
+                lead_sheet_path: str | Path | None, sections: list[str] | None,
+                score_bpm: float | None) -> _TakeScore:
+    path = Path(file)
+    if not path.is_file():
+        raise ValueError(f"no audio file at {path}")
+    meta = _sketch_meta(path)
+    sheet = _load_sheet(sheet, lead_sheet_path)
+    resolved, warnings = resolve_lead_sheet(sheet)
+    settings = section_settings(resolved)
+    wanted = sections if sections is not None else (meta or {}).get("sections")
+    first, stop = _select(resolved.sections, wanted)
+    if meta and sections is not None and [s.casefold() for s in sections] != [
+            str(s).casefold() for s in meta.get("sections") or []]:
+        warnings.append(f"this sketch sang {', '.join(meta.get('sections') or [])}; it is "
+                        "lined up with the sections given instead, from their first bar")
+    if meta and int(meta.get("start_bar") or 0) not in (0, settings[first].start_bar):
+        warnings.append(f"the sketch was placed at bar {meta['start_bar']}, but the sheet puts "
+                        f"{settings[first].name} at bar {settings[first].start_bar}")
+    if score_bpm is not None:
+        bpm = float(score_bpm)
+    elif meta and meta.get("tempo_bpm"):
+        bpm = float(round(float(meta["tempo_bpm"])))  # YuE2's Q: line
+    else:
+        bpm = float(settings[first].tempo_bpm)
+    melody = va.written_melody(sheet, first, stop, bpm=bpm)
+    return _TakeScore(path, meta, sheet, settings, first, stop, bpm, melody, warnings)
+
+
 def _time_map(bridge, melody: va.Melody, settings: list[SectionSettings], first: int,
-              stop: int, warnings: list[str]) -> va.ProjectTimeMap:
-    """REAPER's bar lines from the first sung bar to a few bars past the last, in one round
+              stop: int, warnings: list[str], *, extra: int = EXTRA_BARS) -> va.ProjectTimeMap:
+    """REAPER's bar lines from the first sung bar to ``extra`` bars past the last, in one round
     trip, with a warning wherever REAPER's meter differs from the sheet's."""
-    bars = list(range(melody.start_bar, melody.start_bar + melody.bars + EXTRA_BARS + 1))
+    bars = list(range(melody.start_bar, melody.start_bar + melody.bars + extra + 1))
     got = bridge.batch([{"fn": "get_bar_time", "params": {"bar": bar}} for bar in bars])
     by_bar = {bar: r for bar, r in zip(bars, got, strict=True)}
     for st in settings[first:stop]:
@@ -567,32 +613,13 @@ def _align_core(
 ) -> _Aligned:
     import soundfile as sf
 
-    path = Path(file)
-    if not path.is_file():
-        raise ValueError(f"no audio file at {path}")
-    meta = _sketch_meta(path)
-    sheet = _load_sheet(sheet, lead_sheet_path)
-    resolved, warnings = resolve_lead_sheet(sheet)
-    settings = section_settings(resolved)
-    wanted = sections if sections is not None else (meta or {}).get("sections")
-    first, stop = _select(resolved.sections, wanted)
-    if meta and sections is not None and [s.casefold() for s in sections] != [
-            str(s).casefold() for s in meta.get("sections") or []]:
-        warnings.append(f"this sketch sang {', '.join(meta.get('sections') or [])}; it is "
-                        "lined up with the sections given instead, from their first bar")
-    if meta and int(meta.get("start_bar") or 0) not in (0, settings[first].start_bar):
-        warnings.append(f"the sketch was placed at bar {meta['start_bar']}, but the sheet puts "
-                        f"{settings[first].name} at bar {settings[first].start_bar}")
-    if score_bpm is not None:
-        bpm = float(score_bpm)
-    elif meta and meta.get("tempo_bpm"):
-        bpm = float(round(float(meta["tempo_bpm"])))  # YuE2's Q: line
-    else:
-        bpm = float(settings[first].tempo_bpm)
-    melody = va.written_melody(sheet, first, stop, bpm=bpm)
+    score = _take_score(file, sheet, lead_sheet_path=lead_sheet_path, sections=sections,
+                        score_bpm=score_bpm)
+    path, meta, sheet, bpm, melody = score.path, score.meta, score.sheet, score.bpm, score.melody
+    warnings = score.warnings
     if not melody.notes:
         raise ValueError("no melody in the chosen sections to line the take up with")
-    tmap = _time_map(bridge, melody, settings, first, stop, warnings)
+    tmap = _time_map(bridge, melody, score.settings, score.first, score.stop, warnings)
 
     if vocal_stem is not None:
         stem, source, model = Path(vocal_stem), "given", None
@@ -747,6 +774,21 @@ def _separate_stems(path: Path) -> tuple[dict[str, Path], str | None]:
     return out, entry.id
 
 
+def _name_picker(bridge) -> Callable[[str], str]:
+    """A track name no track has yet: ``name``, else ``name (2)`` and so on (the bridge finds
+    tracks by name, so two can't share one)."""
+    taken = {t["name"] for t in bridge.call("list_tracks")}
+
+    def free(name: str) -> str:
+        out, n = name, 2
+        while out in taken:
+            out, n = f"{name} ({n})", n + 1
+        taken.add(out)
+        return out
+
+    return free
+
+
 def _written_by_section(melody: va.Melody) -> list[tuple[str, float, float, int]]:
     """The written notes as (section, start, end, pitch) in quarters after the first sung bar."""
     qps = melody.bpm / 60.0
@@ -770,15 +812,7 @@ def _unpack_take(bridge, sheet: LeadSheet, label: str, track: dict, *,
 
     from orpheus_mcp.analysis import take_unpack as tu
 
-    taken = {t["name"] for t in bridge.call("list_tracks")}
-
-    def free(name: str) -> str:
-        out, n = name, 2
-        while out in taken:
-            out, n = f"{name} ({n})", n + 1
-        taken.add(out)
-        return out
-
+    free = _name_picker(bridge)
     names = {"vocal": free(f"{label} · vocal on the bars"),
              "midi": free(f"{label} · sung melody (MIDI)"),
              "raw": free(f"{label} · raw mix (YuE2)")}
@@ -1093,6 +1127,286 @@ def resing_section_impl(
     }
 
 
+# --------------------------------------------------------------------------- #
+# align_stem_take: a band stem onto REAPER's bars with stretch markers (2026-10-28)
+# --------------------------------------------------------------------------- #
+
+STEM_TIMINGS = ("auto", "vocal", "beats")
+STRETCH_NAME = "stretch"  # '<take> stretch.json': the fit and every marker
+SLOW_ROOM = 1.25  # bar times are read far enough to cover the take played this much slower
+MIN_NOTES = 4  # sung notes the vocal needs before it can place a stem
+BEAT_WORST_MS = 60.0  # a stretched beat further off than this is worth a listen
+MOVED_WARN_S = 0.002  # REAPER moving a marker further than this on its own is reported
+_AUDIO_EXTS = (".wav", ".flac", ".mp3", ".ogg", ".aif", ".aiff")
+
+
+def _take_stems(path: Path) -> dict[str, Path]:
+    """The stems unpack (or an earlier run) separated from a take: ``stems/<take> - <stem>``."""
+    folder = path.parent / "stems"
+    if not folder.is_dir():
+        return {}
+    prefix = f"{path.stem} - "
+    return {f.stem[len(prefix):]: f for f in sorted(folder.iterdir())
+            if f.is_file() and f.name.startswith(prefix) and f.suffix.lower() in _AUDIO_EXTS}
+
+
+def _stem_role(path: Path) -> str:
+    """A stem file's role: what follows the last ' - ' in its name, else its name."""
+    return path.stem.rsplit(" - ", 1)[-1].strip() or path.stem
+
+
+def _take_label(path: Path, meta: dict | None) -> str:
+    """'Take #<seed>' as unpack names a take (with its variation, and its part past the first),
+    or the file's name for a take that isn't a sketch."""
+    if not meta or meta.get("lm_seed") is None:
+        return path.stem
+    label = f"Take #{meta['lm_seed']}"
+    if int(meta.get("variation") or 1) > 1:
+        label += f" v{meta['variation']}"
+    if int(meta.get("part") or 1) > 1:
+        label += f" part {meta['part']}"
+    return label
+
+
+def _from_project_start(marks: list) -> tuple[list, float]:
+    """Markers for a stem whose start would play before the project's: the source moment that
+    plays at 0 s becomes the first marker and the take's start offset."""
+    from orpheus_mcp.analysis import stem_stretch as ss
+
+    src = float(np.interp(0.0, [m.pos_s for m in marks], [m.src_s for m in marks]))
+    return [ss.Marker(round(src, 6), 0.0)] + [m for m in marks if m.pos_s > 0.0], src
+
+
+def align_stem_take_impl(
+    bridge, file: str | Path, sheet: LeadSheet | dict | None = None, *,
+    lead_sheet_path: str | Path | None = None, sections: list[str] | None = None,
+    stems: list[str] | None = None, vocal_stem: str | Path | None = None,
+    timing: str = "auto", score_bpm: float | None = None,
+    stem_separator: StemSeparator | None = None, pitch_tracker: PitchTracker | None = None,
+) -> dict:
+    """The sheet and REAPER's bar times first (a closed REAPER fails before the slow work),
+    then the stems (separated once if the take has none yet), the vocal's notes and the onsets,
+    one fit for every stem (they were rendered together, so they stay together), and per stem a
+    new track at its first marker carrying its stretch markers; then one folder."""
+    import soundfile as sf
+
+    from orpheus_mcp.analysis import stem_stretch as ss
+    from orpheus_mcp.analysis import take_unpack as tu
+
+    if timing not in STEM_TIMINGS:
+        raise ValueError(f"timing must be one of {', '.join(STEM_TIMINGS)}")
+    if stems is not None and not stems:
+        raise ValueError("name at least one stem, or leave stems out to stretch every stem")
+    score = _take_score(file, sheet, lead_sheet_path=lead_sheet_path, sections=sections,
+                        score_bpm=score_bpm)
+    path, meta, melody, bpm, warnings = (score.path, score.meta, score.melody, score.bpm,
+                                         score.warnings)
+    if timing == "vocal" and not melody.notes:
+        raise ValueError("timing='vocal' needs a melody in the chosen sections; "
+                         "timing='beats' follows the take's beats instead")
+    use_vocal = timing == "vocal" or (timing == "auto" and bool(melody.notes))
+    files: dict[str, Path] = {}
+    names: list[str] = []
+    for entry in stems or []:
+        p = Path(entry)
+        if p.is_file():
+            role, n = _stem_role(p), 2
+            key = role
+            while key in files:
+                key, n = f"{role} {n}", n + 1
+            files[key] = p
+        elif "/" in entry or "\\" in entry or p.suffix.lower() in _AUDIO_EXTS:
+            raise ValueError(f"no stem file at {p}")
+        else:
+            names.append(entry)
+    if vocal_stem is not None and not Path(vocal_stem).is_file():
+        raise ValueError(f"no vocal stem at {vocal_stem}")
+
+    source_s = float(sf.info(str(path)).duration)
+    extra = EXTRA_BARS
+    while melody.quarters_at_bar(melody.start_bar + melody.bars + extra) < (
+            source_s * bpm / 60.0 * SLOW_ROOM):
+        extra += 1
+    tmap = _time_map(bridge, melody, score.settings, score.first, score.stop, warnings,
+                     extra=extra)
+    bar_q = np.array([melody.quarters_at_bar(b) for b in tmap.bars])
+    unit_at: dict[int, float] = {}  # each bar's beat unit in quarters, by the sheet's meter
+    for st in score.settings[score.first:score.stop]:
+        for bar in range(st.start_bar, st.start_bar + st.bars):
+            unit_at[bar] = 4.0 / st.meter[1]
+    last_unit = 4.0 / score.settings[score.stop - 1].meter[1]
+    grid = ss.BeatGrid(bar_q, np.array([unit_at.get(b, last_unit) for b in tmap.bars[:-1]]))
+
+    have = _take_stems(path)
+    separated, model = False, None
+    if not have and (stems is None or names or (use_vocal and vocal_stem is None)):
+        try:
+            have, model = (stem_separator or _separate_stems)(path)
+        except Exception as exc:  # any separation failure gets the way round it
+            raise ValueError(f"couldn't separate the take's stems ({exc}); pass stems (this "
+                             "take's stem files) and vocal_stem, or timing='beats'") from exc
+        separated = True
+    lookup = {k.casefold(): k for k in have}
+    for name in names:
+        found = lookup.get(name.casefold())
+        if found is None:
+            raise ValueError(f"no {name} stem for this take (it has: "
+                             f"{', '.join(sorted(have)) or 'none'})")
+        files[found] = have[found]
+    if stems is None:
+        order = [t for t in UNPACK_STEMS if t in have]
+        files = {t: have[t] for t in order + sorted(set(have) - set(order) - {"vocals"})}
+    if not files:
+        raise ValueError("the take has no stems to stretch")
+
+    playing: dict[str, tuple[Path, float]] = {}
+    skipped: list[dict] = []
+    for role, f in files.items():
+        audio, sr = sf.read(str(f), always_2d=True, dtype="float32")
+        level = tu.stem_level(audio, sr)
+        if level.empty:
+            skipped.append({"stem": role, "why": "silent" if level.peak_db <= -100.0
+                            else f"empty (peaks at {level.peak_db:g} dBFS)"})
+            continue
+        playing[role] = (f, len(audio) / sr)
+    if not playing:
+        raise ValueError("every stem chosen is empty (under "
+                         f"{tu.EMPTY_PEAK_DB:g} dBFS), so there is nothing to stretch")
+
+    # the beats come from the drums when the take has some that play, else from the mix
+    beat_from, beat_file = "the mix", path
+    drums = files.get("drums") or have.get("drums")
+    if drums is not None and ("drums" in playing or "drums" not in files):
+        audio, sr = sf.read(str(drums), always_2d=True, dtype="float32")
+        if not tu.stem_level(audio, sr).empty:
+            beat_from, beat_file = "drums", drums
+    audio_b, sr_b = sf.read(str(beat_file), always_2d=True, dtype="float32")
+    envelope = ss.onset_envelope(audio_b, sr_b)
+    onsets = ss.onset_times(envelope)
+    beat_len = len(audio_b) / sr_b
+
+    anchors = None
+    if use_vocal:
+        vstem = Path(vocal_stem) if vocal_stem is not None else have.get("vocals")
+        if vstem is None:
+            raise ValueError("no vocal for this take to follow; pass vocal_stem, or "
+                             "timing='beats'")
+        audio, sr = sf.read(str(vstem), always_2d=True, dtype="float32")
+        pitch = (pitch_tracker or va.pitch_track)(audio, sr)
+        anchors = ss.vocal_anchors(va.warp_to_score(pitch, va.PITCH_FPS, melody.notes), pitch,
+                                   va.PITCH_FPS, melody)
+        if len(anchors) < MIN_NOTES:
+            if timing == "vocal":
+                raise ValueError(f"the vocal sings only {len(anchors)} written notes clearly, "
+                                 "too few to follow; try timing='beats'")
+            warnings.append(f"the vocal sings only {len(anchors)} written notes clearly, so the "
+                            "beats are counted from the take's start instead")
+            anchors = None
+    if anchors is None:
+        warnings.append(f"with no melody to follow, the beats of {beat_from} are counted from "
+                        f"the take's start as bar {melody.start_bar}'s first beat: listen to "
+                        "the first bars")
+    followed = ss.follow_take(
+        bar_q, bpm=bpm, vocal=anchors, onsets=None if timing == "vocal" else onsets,
+        beats=ss.beat_times(envelope, bpm) if anchors is None else None,
+        envelope=ss.onset_envelope(audio_b, sr_b, low=True) if anchors is None else None,
+        grid=grid)
+    fit = followed.fit
+    if use_vocal and anchors is not None and followed.timing == "vocal" and timing == "auto":
+        warnings.append(f"too few of {beat_from}'s onsets fall on the beats, so the vocal alone "
+                        "places the stems")
+
+    free = _name_picker(bridge)
+    label = _take_label(path, meta)
+    out_stems: list[dict] = []
+    record: list[dict] = []
+    failed: list[str] = []
+    check_marks = None
+    for role, (f, length_s) in playing.items():
+        marks = ss.stretch_markers(fit, tmap.time_at_quarters, length_s)
+        offset = None
+        if marks[0].pos_s < 0.0:
+            marks, offset = _from_project_start(marks)
+            warnings.append(f"the start of {role} would play before the project starts, so it "
+                            f"is trimmed by {offset:.3f} s")
+        name = free(f"{label} · {role} on the bars")
+        got = bridge.call("import_audio_files", files=[str(f)], at_s=marks[0].pos_s)
+        done = list(got.get("imported") or [])
+        if not done:
+            why = "; ".join(str(x.get("error")) for x in got.get("failed") or [])
+            failed.append(f"{f.name}: {why or 'nothing imported'}")
+            warnings.append(f"REAPER did not import {f.name} ({why or 'nothing imported'}), so "
+                            f"{role} is left out")
+            continue
+        guid = done[0]["track_guid"]
+        bridge.call("set_track_params", track=guid, name=name)
+        bridge.call("set_track_color", track=guid,
+                    color=UNPACK_COLOURS.get(role, OTHER_STEM_COLOUR))
+        res = bridge.call("set_stretch_markers", track=guid, item=1,
+                          markers=[{"src_s": m.src_s, "pos_s": m.pos_s} for m in marks],
+                          position_s=marks[0].pos_s, length_s=marks[-1].pos_s - marks[0].pos_s,
+                          start_offset_s=offset)
+        moved = res.get("readback_moved_s")
+        if res.get("refused") or moved is None or moved > MOVED_WARN_S:
+            warnings.append(f"REAPER kept {res.get('stretch_markers')} of {len(marks)} stretch "
+                            f"markers on {name} as asked (furthest moved: {moved} s); look at "
+                            "the item before you use it")
+        out_stems.append({"stem": role, "file": str(f), "track": name, "track_guid": guid,
+                          "markers": int(res.get("markers_set") or 0),
+                          "start_s": round(float(res["position_s"]), 4),
+                          "length_s": round(float(res["length_s"]), 4)})
+        record.append({"stem": role, "file": str(f), "track": name,
+                       "markers": [[m.src_s, m.pos_s] for m in marks]})
+        if f == beat_file:
+            check_marks = marks
+    if not out_stems:
+        raise ValueError("REAPER imported none of the stems: " + "; ".join(failed))
+    folder = None
+    if len(out_stems) > 1:
+        folder = bridge.call("make_folder", name=free(f"{label} · stems on the bars"),
+                             tracks=[s["track_guid"] for s in out_stems],
+                             color=UNPACK_COLOURS["folder"])["name"]
+
+    if check_marks is None:  # the mix: where it would play stretched the same way
+        check_marks = ss.stretch_markers(fit, tmap.time_at_quarters, beat_len)
+    check = ss.check_beats(onsets, check_marks, tmap, grid=grid,
+                           from_s=float(tmap.time_at_quarters(0.0)[0]),
+                           to_s=float(tmap.time_at_quarters(melody.bar_quarters[-1])[0]))
+    beats_after = {"from": beat_from, "beats": check.beats, "median_ms": check.median_ms,
+                   "worst_ms": check.worst_ms,
+                   "worst_at_bar": (tmap.bar_at(check.worst_at_s)
+                                    if check.worst_at_s is not None else None),
+                   "within_30ms": check.near_share}
+    if check.worst_ms is not None and abs(check.worst_ms) > BEAT_WORST_MS:
+        warnings.append(f"around bar {beats_after['worst_at_bar']} a beat of {beat_from} still "
+                        f"sits {check.worst_ms:+.0f} ms off REAPER's beat (it may be a fill or "
+                        "a push); listen there")
+    d = ss.fit_drift(fit, bpm)
+    drift_before = {
+        "score_bpm": bpm, "sung_bpm": round(d.sung_bpm, 2) if d.sung_bpm else None,
+        "percent_fast": round((d.sung_bpm / bpm - 1.0) * 100.0, 1) if d.sung_bpm else None,
+        "early_s": d.early_s, "early_at_bar": tmap.bars[d.early_line],
+        "late_s": d.late_s, "late_at_bar": tmap.bars[d.late_line]}
+
+    sidecar = _free_path(path.with_name(f"{path.stem} {STRETCH_NAME}.json"))
+    sidecar.write_text(json.dumps({
+        "file": str(path), "sections": [s.name for s in melody.sections],
+        "start_bar": melody.start_bar, "score_bpm": bpm, "timing": followed.timing,
+        "sung_notes": followed.notes, "beats": followed.beats, "beats_from": beat_from,
+        "bar_lines": [[bar, round(float(t), 4), round(float(p), 4)] for bar, t, p in zip(
+            tmap.bars, fit.take_s, tmap.time_at_quarters(fit.quarters), strict=True)],
+        "drift_before": drift_before, "beats_after": beats_after, "stems": record,
+    }, indent=1), encoding="utf-8")
+    return {
+        "timing": followed.timing, "sung_notes": followed.notes, "beats": followed.beats,
+        "beats_from": beat_from, "sections": [s.name for s in melody.sections],
+        "start_bar": melody.start_bar, "score_bpm": bpm, "stems": out_stems,
+        "skipped": skipped, "folder": folder, "drift_before": drift_before,
+        "beats_after": beats_after, "stretch_json": str(sidecar), "separated": separated,
+        "stem_model": model, "warnings": warnings,
+    }
+
+
 def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG001
     import importlib.util
 
@@ -1274,3 +1588,54 @@ def _register_align(mcp: FastMCP) -> None:
             BridgeClient(), file, lead_sheet, lead_sheet_path=lead_sheet_path,
             sections=sections, vocal_stem=vocal_stem, separate=separate, score_bpm=score_bpm,
             keep_unwritten=keep_unwritten, import_to_reaper=import_to_reaper)
+
+    @mcp.tool(annotations=_DESTRUCTIVE)
+    def align_stem_take(
+        file: str,
+        lead_sheet: LeadSheet | None = None,
+        lead_sheet_path: str | None = None,
+        sections: list[str] | None = None,
+        stems: list[str] | None = None,
+        vocal_stem: str | None = None,
+        timing: Literal["auto", "vocal", "beats"] = "auto",
+        score_bpm: Annotated[float, Field(gt=0, le=960)] | None = None,
+    ) -> dict:
+        """Put a take's band stems (drums, bass, piano, guitar, other) on REAPER's bars with
+        REAPER's own stretch markers. YuE2 doesn't hold its score's tempo (often about 3% fast,
+        seconds off by the end of a song), and a band never pauses, so its stems can't be cut
+        and moved like the vocal (align_vocal_take); they are stretched instead: a stretch
+        marker on every bar line (and every beat of a bar where REAPER ramps), each at the
+        moment of the take where that bar line was played, pitch kept. All the stems share one
+        fit, so they stay together. The markers stay on the items, where they can be seen and
+        dragged.
+
+        - ``file``: a render_sketch WAV (its sketch.json gives the sections, bar and the score's
+          tempo). Its stems are the ones unpack separated (``stems/<take> - drums.flac``...);
+          a take with none is separated once (about a minute on the GPU).
+        - ``stems``: which to stretch, by name ("drums", "piano") or as stem files; default
+          every stem of the take but the vocal. Empty stems are skipped (``skipped``).
+        - ``lead_sheet`` or ``lead_sheet_path``: the sheet the take sings. ``sections``: a
+          contiguous run (default: the sketch's own). ``score_bpm``: the score's steady tempo.
+        - ``timing``: where the bar lines were played. ``auto`` (default): found from the
+          vocal's notes against the written melody (``vocal_stem``, default the take's own
+          vocal stem; the vocal and the band were rendered together), then fine-tuned to the
+          drums' onsets nearest each beat (or the mix's, with no drums); ``vocal``: the vocal
+          alone; ``beats``: the beats alone, counted from the take's start as its first bar's
+          first beat (for a take with no melody; listen to the first bars).
+
+        Adds one NEW track per stem, '<Take #seed> · <stem> on the bars' (coloured by role, at
+        the stem's first marker, playing), and with two or more a folder '<Take #seed> · stems
+        on the bars'; nothing else is touched (the unpacked '(YuE2 timing)' tracks stay as they
+        are). Each import, rename, colour, stretch and the folder is its own undo step. It
+        changes the project, so ask the user first, and say which stems it will add. Writes
+        '<file name> stretch.json' next to ``file`` (every bar line and marker).
+
+        Returns per stem its track and marker count, ``drift_before`` (the tempo the take was
+        played at by the fit, how far ahead and behind its bar lines got, at which bars), and
+        ``beats_after``: the beats (of the drums, or the mix) played through the markers against
+        REAPER's beats (median and worst in ms, the share within 30 ms, the worst bar). Needs
+        REAPER open; pitch tracking takes about a minute for a 4-minute take."""
+        return align_stem_take_impl(
+            BridgeClient(), file, lead_sheet, lead_sheet_path=lead_sheet_path,
+            sections=sections, stems=stems, vocal_stem=vocal_stem, timing=timing,
+            score_bpm=score_bpm)
