@@ -294,13 +294,18 @@ local m = call("render_mix_region", { start_s = 2.0, end_s = 6.0, out_dir = TMP,
 eq(m.ok, true, "render_mix_region ok: " .. tostring(m.error))
 eq(m.result.master_fx, true, "master chain on by default")
 eq(proj.render_time_master_fxen, 1, "render-time: master FX ON (the mastering is in the file)")
-eq(proj.render_time_solos[1], 0, "render-time: track 1's solo untouched")
-eq(proj.render_time_solos[2], 2, "render-time: track 2's own solo untouched")
+eq(proj.render_time_solos[1], 0, "render-time: track 1 unsoloed")
+eq(proj.render_time_solos[2], 0, "render-time: track 2's listening solo cleared for the mix")
+eq(proj.tracks[2].i_solo, 2, "track 2's solo restored after the mix render")
 eq(proj.render.RENDER_SETTINGS, 3, "restore after a mix render: RENDER_SETTINGS")
 eq(proj.time_sel_s, 3.0, "restore after a mix render: time selection")
 local m2 = call("render_mix_region", { start_s = 2.0, end_s = 6.0, out_dir = TMP,
   basename = mb .. "_dry", master_fx = false })
 eq(m2.ok, true, "render_mix_region without the master chain ok")
+local m3 = call("render_mix_region", { start_s = 2.0, end_s = 6.0, out_dir = TMP,
+  basename = mb .. "_solo", respect_solos = true })
+eq(m3.ok, true, "a mix render that respects solos ok")
+eq(proj.render_time_solos[2], 2, "respect_solos: track 2's solo kept during the render")
 eq(proj.render_time_master_fxen, 0, "render-time: master FX bypassed when asked")
 eq(proj.master.i_fxen, 1, "master FX re-enabled afterwards")
 proj.play_state = 1

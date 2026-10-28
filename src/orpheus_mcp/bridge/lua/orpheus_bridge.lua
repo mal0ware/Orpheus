@@ -966,7 +966,15 @@ HANDLERS.render_mix_region = function(p)
   RENDER_MUTEX_HELD = true
   local ok, result = pcall(function()
     if reaper.GetPlayState() ~= 0 then error("transport is playing/recording", 0) end
-    local snap = snapshot_render_state()
+    local snap = snapshot_render_state()   -- includes every track's solo, restored below
+    -- Solos are a listening choice, not the mix (live, 2026-10-28: the owner had soloed a
+    -- silenced sketch and the mix rendered as silence), so they're cleared for the render
+    -- unless respect_solos. Mutes always count.
+    if p.respect_solos ~= true then
+      for i = 0, reaper.CountTracks(0) - 1 do
+        reaper.SetMediaTrackInfo_Value(reaper.GetTrack(0, i), "I_SOLO", 0)
+      end
+    end
     set_master_fx_bypass(p.master_fx == false)
     reaper.GetSet_LoopTimeRange(true, false, p.start_s, p.end_s, false)
     set_render_target(p.out_dir, p.basename)
@@ -975,7 +983,7 @@ HANDLERS.render_mix_region = function(p)
     assert_rendered_nonsilent(path)
     restore_render_state(snap)
     return { path = path, start_s = p.start_s, end_s = p.end_s, sr = get_project_srate(),
-             master_fx = p.master_fx ~= false }
+             master_fx = p.master_fx ~= false, respect_solos = p.respect_solos == true }
   end)
   RENDER_MUTEX_HELD = false
   if not ok then pcall(restore_render_state_best_effort); return err(result) end

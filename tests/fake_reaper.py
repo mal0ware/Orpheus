@@ -182,6 +182,7 @@ class FakeReaperProject:
     # What was in effect at the instant the render wrote its file — lets a test prove the SIP
     # solo (=2) and master-FX bypass (=0) were ACTIVE *during* the render, not merely before.
     render_observed_master_fxen: int | None = None
+    render_observed_solos: list[int] | None = None  # every track's solo during a mix render
     render_observed_target_solo: int | None = None
 
     # -- identity / lookup ------------------------------------------------- #
@@ -1255,6 +1256,10 @@ def make_handlers(project: FakeReaperProject) -> dict:
             if project.play_state != 0:
                 raise ValueError("transport is playing/recording")
             snap = _render_snapshot()
+            if p.get("respect_solos") is not True:  # solos are listening, not the mix
+                for t in project.tracks:
+                    t.i_solo = 0
+            project.render_observed_solos = [t.i_solo for t in project.tracks]
             project.master_fxen = 0 if p.get("master_fx") is False else 1
             project.time_sel = (float(p["start_s"]), float(p["end_s"]))
             project.render_settings.update({"RENDER_FILE": p["out_dir"],

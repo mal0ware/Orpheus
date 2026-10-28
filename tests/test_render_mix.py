@@ -26,14 +26,25 @@ def _with_notes(client, name):
     return guid
 
 
-def test_the_mix_renders_with_the_master_chain_and_solos_left_alone(client, project, tmp_path):
+def test_the_mix_renders_with_the_master_chain_and_ignores_listening_solos(client, project,
+                                                                         tmp_path):
     keys = _with_notes(client, "Keys")
-    project.resolve_track(keys).i_solo = 2
+    _with_notes(client, "Pad")
+    project.resolve_track(keys).i_solo = 2   # the owner soloed Keys to listen
     out = client.call("render_mix_region", start_s=0.0, end_s=2.0, out_dir=str(tmp_path),
                       basename="mix_master_0-2000")
     assert out["master_fx"] is True and out["path"].endswith("mix_master_0-2000.wav")
     assert project.render_observed_master_fxen == 1
-    assert project.resolve_track(keys).i_solo == 2
+    assert project.render_observed_solos == [0, 0]     # the whole mix, not just Keys
+    assert project.resolve_track(keys).i_solo == 2     # and the solo is back afterwards
+
+
+def test_respect_solos_renders_what_is_soloed(client, project, tmp_path):
+    keys = _with_notes(client, "Keys")
+    project.resolve_track(keys).i_solo = 2
+    client.call("render_mix_region", start_s=0.0, end_s=2.0, out_dir=str(tmp_path),
+                basename="solo", respect_solos=True)
+    assert project.render_observed_solos == [2]
 
 
 def test_the_master_chain_can_be_left_out(client, project, tmp_path):

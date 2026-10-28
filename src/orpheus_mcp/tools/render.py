@@ -95,10 +95,12 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:
         start_s: Annotated[float, Field(ge=0)],
         end_s: Annotated[float, Field(gt=0)],
         master_fx: bool = True,
+        respect_solos: bool = False,
     ) -> dict:
-        """Bounce the WHOLE MIX's [start_s, end_s) region to a 32-bit-float WAV, as you'd hear
-        it: every track, with the owner's own mutes and solos, and the master chain ON (so the
-        mastering is in the file) unless ``master_fx`` is False. Same safety as
+        """Bounce the WHOLE MIX's [start_s, end_s) region to a 32-bit-float WAV: every track
+        that isn't muted, and the master chain ON (so the mastering is in the file) unless
+        ``master_fx`` is False. Solos are a listening choice, so they're ignored for the render
+        (and left as they were) unless ``respect_solos``. Same safety as
         render_track_region: refuses while playing, restores every render setting and the time
         selection, and raises if the result is digital silence. Measure it with characterize
         (loudness, spectrum, dynamics). Returns ``{path, start_s, end_s, sr, master_fx}``."""
@@ -110,7 +112,7 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:
         wait_s = max(DEFAULT_TIMEOUT_S, 15.0 + 3.0 * (end_s - start_s))
         result = BridgeClient(timeout_s=wait_s).call(
             "render_mix_region", start_s=start_s, end_s=end_s, master_fx=master_fx,
-            out_dir=str(out_dir), basename=basename)
+            respect_solos=respect_solos, out_dir=str(out_dir), basename=basename)
         return {"path": result.get("path"), "start_s": result.get("start_s", start_s),
                 "end_s": result.get("end_s", end_s), "sr": result.get("sr"),
                 "master_fx": bool(result.get("master_fx", master_fx))}
