@@ -293,6 +293,14 @@ async def test_set_track_params_tool_end_to_end(mcp_client, project):
     async with mcp_client as c:
         res = await c.call_tool("set_track_params", {"track": "bus", "name": "Drum Bus"})
     assert res.data["name"] == "Drum Bus" and tr.name == "Drum Bus"
+    async with mcp_client as c:  # rename and colour in one call: the colour finds the track
+        res = await c.call_tool("set_track_params", {"track": "Drum Bus", "name": "Drums",
+                                                     "color": "#ff3d7f"})
+    assert res.data["name"] == "Drums" and res.data["color"] == "#FF3D7F"
+    assert tr.color == "#FF3D7F"
+    async with mcp_client as c:
+        with pytest.raises(Exception, match="RRGGBB"):
+            await c.call_tool("set_track_params", {"track": "Drums", "color": "hot pink"})
 
 
 # --------------------------------------------------------------------------- #
