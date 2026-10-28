@@ -71,6 +71,12 @@ those two are labelled empty). The sung line, from the lined-up Lead Vocal, is 6
 the outro, 84-88% in chorus 2 and the final chorus, 68-79% in verses and pre-choruses, and 50% in
 the bridge, where YuE2 rewrote the most; the breathy falsetto tags don't track. Both tables are in
 the song doc. Mix v2 is unchanged (chorus 1 re-rendered at -13.0 LUFS, same spectrum).
+
+The guide track now carries the written v2 melody (559 notes, concert pitch) to compare with the
+sung MIDI. In bar 87 YuE2 sang "nev-" on Db where the sheet had C; the owner liked it, so it's in
+the sheet now (`lead_sheet.json` outro, and the guide). **The owner's requests, the reasons
+behind them and a ranked list of UX improvements** are in
+`docs/ux/2026-10-28-attention-please-requests-and-ux.md`; future sessions add to that log.
 - **The default separator could be a dereverb model.** `_SEPARATOR_TASKS` included `dereverb`;
   with the GPU busy (ASR in the same process) the 7 GB vocal model was filtered out and the rank-1
   5 GB `dereverb/anvuew` got a mix, writing `(reverb)`/`(noreverb)` and no vocals. Dereverb
