@@ -1,0 +1,270 @@
+"""What a sung take holds, as things the owner can see and edit (2026-10-28).
+
+YuE2 renders a take as one stereo WAV, so its band, its melody and its voice effects are baked
+in ("not enough is being seen", the owner, making "Attention, Please"). ``render_sketch``
+unpacks each take into tracks; this module is the measuring half, pure (no REAPER, no files):
+
+- ``sung_notes``: the melody a take actually sang, as notes, from a pitch track (pyin, 10 ms):
+  a note starts where the voice starts or moves more than 0.6 semitones off the note it's on for
+  40 ms; notes under 70 ms fold into the one before; pitch is the note's median, rounded;
+  velocity follows its loudness.
+- ``stem_level``: a stem's peak and how much of it is playing, so empty stems (a take with no
+  drums) aren't put on tracks.
+- ``voice_effects``: stretches where the take's own vocal processing changes: much wider stereo
+  than the take usually is (doubling, spread), or a filtered voice (a phone or radio sound: a low
+  note with its fundamental cut away).
+- ``compare_to_written``: per section, how many written notes were sung as written.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+import numpy as np
+
+MOVE_ST = 0.6  # semitones off the current note that start a new one
+MOVE_FRAMES = 4  # for this many 10 ms frames
+MIN_NOTE_S = 0.07
+SMOOTH_FRAMES = 5  # median filter on the pitch track
+
+EMPTY_PEAK_DB = -40.0  # a stem that never gets louder than this is empty
+ACTIVE_DB = -40.0  # a 100 ms frame louder than this is playing
+
+WIDE_WINDOW_S = 0.5
+WIDE_MIN_S = 1.0  # a wide stretch lasts at least this long
+WIDE_MADS = 3.0  # this many median absolute deviations over the take's usual width
+WIDE_TIMES = 2.0  # and at least twice the usual width
+FILTER_WINDOW_S = 0.4
+FILTER_MIN_S = 0.8
+FILTER_LOW_HZ = 300.0  # a voice under this pitch has its fundamental below the cut
+FILTER_SHARE = 0.15  # a filtered window keeps under this share of the take's usual low energy
+VOICED_DB = -40.0
+
+
+@dataclass(frozen=True)
+class SungNote:
+    start_s: float  # seconds into the audio the pitch track came from
+    end_s: float
+    pitch: int
+    velocity: int
+
+
+@dataclass(frozen=True)
+class StemLevel:
+    peak_db: float
+    active_share: float  # of 100 ms frames louder than ACTIVE_DB
+
+    @property
+    def empty(self) -> bool:
+        return self.peak_db < EMPTY_PEAK_DB
+
+
+@dataclass(frozen=True)
+class VoiceEffect:
+    start_s: float
+    end_s: float
+    kind: str  # "wide" or "filtered"
+    times_usual: float  # wide: width over the take's usual; filtered: low energy over usual
+
+    @property
+    def label(self) -> str:
+        if self.kind == "wide":
+            return f"wide voice ({self.times_usual:.0f}x usual width: doubled or spread)"
+        return "filtered voice (low end cut away: a phone or radio sound)"
+
+
+def _mono(audio: np.ndarray) -> np.ndarray:
+    a = np.asarray(audio, dtype=np.float64)
+    return a.mean(axis=1) if a.ndim == 2 else a
+
+
+def _db(x: float) -> float:
+    return 20.0 * float(np.log10(max(x, 1e-12)))
+
+
+def sung_notes(pitch: np.ndarray, pitch_fps: float, audio: np.ndarray, sr: int) -> list[SungNote]:
+    """The notes in a pitch track (MIDI numbers per frame, NaN unvoiced), with velocities from
+    ``audio`` (the same timeline)."""
+    from scipy.signal import medfilt
+
+    raw = np.asarray(pitch, dtype=float)
+    voiced = ~np.isnan(raw)
+    smooth = raw.copy()
+    if voiced.any():
+        smooth[voiced] = medfilt(np.nan_to_num(raw, nan=0.0), SMOOTH_FRAMES)[voiced]
+    runs: list[tuple[int, int, list[float]]] = []
+    cur: list | None = None  # [first frame, pitches]
+    dev = 0
+    for i, v in enumerate(smooth):
+        if np.isnan(v):
+            if cur is not None:
+                runs.append((cur[0], i, cur[1]))
+                cur = None
+            continue
+        if cur is None:
+            cur, dev = [i, [float(v)]], 0
+            continue
+        if abs(v - float(np.median(cur[1][-20:]))) > MOVE_ST:
+            dev += 1
+            if dev >= MOVE_FRAMES:  # it moved for 40 ms: a new note from where it moved
+                head = cur[1][:-(MOVE_FRAMES - 1)]
+                if head:
+                    runs.append((cur[0], i - MOVE_FRAMES + 1, head))
+                cur = [i - MOVE_FRAMES + 1, cur[1][-(MOVE_FRAMES - 1):] + [float(v)]]
+                dev = 0
+                continue
+        else:
+            dev = 0
+        cur[1].append(float(v))
+    if cur is not None:
+        runs.append((cur[0], len(smooth), cur[1]))
+
+    min_frames = int(round(MIN_NOTE_S * pitch_fps))
+    merged: list[tuple[int, int, list[float]]] = []
+    for a, e, ps in runs:
+        if merged and (e - a) < min_frames and a - merged[-1][1] <= 2:
+            ma, _me, mps = merged[-1]
+            merged[-1] = (ma, e, mps + ps)
+            continue
+        merged.append((a, e, list(ps)))
+    mono = _mono(audio)
+    out = []
+    for a, e, ps in merged:
+        if e - a < min_frames:
+            continue
+        t0, t1 = a / pitch_fps, e / pitch_fps
+        seg = mono[int(t0 * sr):int(t1 * sr)]
+        level = _db(float(np.sqrt(np.mean(seg ** 2)))) if len(seg) else -120.0
+        velocity = int(np.clip(40 + (level + 40.0) * 70.0 / 30.0, 30, 112))
+        out.append(SungNote(round(t0, 4), round(t1, 4), int(round(float(np.median(ps)))),
+                            velocity))
+    return out
+
+
+def stem_level(audio: np.ndarray, sr: int) -> StemLevel:
+    mono = _mono(audio)
+    if not len(mono):
+        return StemLevel(-120.0, 0.0)
+    hop = max(1, int(0.1 * sr))
+    frames = [mono[i:i + hop] for i in range(0, len(mono) - hop + 1, hop)] or [mono]
+    loud = [_db(float(np.sqrt(np.mean(f ** 2)))) > ACTIVE_DB for f in frames]
+    peak = float(np.max(np.abs(np.asarray(audio, dtype=np.float64))))
+    return StemLevel(round(_db(peak), 1), round(float(np.mean(loud)), 3))
+
+
+def _runs(times: np.ndarray, flag: np.ndarray, step: float, min_s: float,
+          values: np.ndarray) -> list[tuple[float, float, float]]:
+    """(start, end, mean value) of flagged windows that touch, lasting at least ``min_s``."""
+    out, i = [], 0
+    while i < len(times):
+        if not flag[i]:
+            i += 1
+            continue
+        j = i
+        while j + 1 < len(times) and flag[j + 1] and times[j + 1] - times[j] <= step * 1.2:
+            j += 1
+        if times[j] + step - times[i] >= min_s:
+            out.append((float(times[i]), float(times[j] + step), float(values[i:j + 1].mean())))
+        i = j + 1
+    return out
+
+
+def voice_effects(audio: np.ndarray, sr: int, pitch: np.ndarray,
+                  pitch_fps: float) -> list[VoiceEffect]:
+    """Wide and filtered stretches of a vocal, against the take's own usual sound."""
+    data = np.asarray(audio, dtype=np.float64)
+    if data.ndim == 1:
+        data = data[:, None]
+    mono = data.mean(axis=1)
+    effects: list[VoiceEffect] = []
+
+    if data.shape[1] >= 2:  # width: side over mid, where the voice is there
+        win = int(WIDE_WINDOW_S * sr)
+        side = (data[:, 0] - data[:, 1]) / 2.0
+        t, width = [], []
+        for k in range(0, len(mono) - win + 1, win):
+            m = np.sqrt(np.mean(mono[k:k + win] ** 2))
+            if _db(float(m)) < VOICED_DB:
+                continue
+            t.append(k / sr)
+            width.append(float(np.sqrt(np.mean(side[k:k + win] ** 2)) / m))
+        if len(width) >= 8:
+            w = np.array(width)
+            usual = float(np.median(w))
+            mad = float(np.median(np.abs(w - usual))) + 1e-9
+            flag = (w > usual + WIDE_MADS * mad) & (w > WIDE_TIMES * max(usual, 0.02))
+            for a, e, mean in _runs(np.array(t), flag, WIDE_WINDOW_S, WIDE_MIN_S, w):
+                effects.append(VoiceEffect(round(a, 2), round(e, 2), "wide",
+                                           round(mean / max(usual, 1e-6), 1)))
+
+    win = int(FILTER_WINDOW_S * sr)  # filter: a low voice with its fundamental cut away
+    if win > 0:
+        freqs = np.fft.rfftfreq(win, 1.0 / sr)
+        low = freqs < FILTER_LOW_HZ
+        t, share = [], []
+        p = np.asarray(pitch, dtype=float)
+        for k in range(0, len(mono) - win + 1, win):
+            seg = mono[k:k + win]
+            if _db(float(np.sqrt(np.mean(seg ** 2)))) < VOICED_DB:
+                continue
+            f = p[int(k / sr * pitch_fps):int((k + win) / sr * pitch_fps)]
+            f = f[~np.isnan(f)]
+            if len(f) < 0.4 * FILTER_WINDOW_S * pitch_fps:
+                continue
+            hz = 440.0 * 2.0 ** ((float(np.median(f)) - 69.0) / 12.0)
+            if hz >= FILTER_LOW_HZ:
+                continue
+            spec = np.abs(np.fft.rfft(seg * np.hanning(win))) ** 2
+            t.append(k / sr)
+            share.append(float(spec[low].sum() / (spec.sum() + 1e-12)))
+        if len(share) >= 8:
+            s = np.array(share)
+            usual = float(np.median(s))
+            flag = s < FILTER_SHARE * usual
+            for a, e, mean in _runs(np.array(t), flag, FILTER_WINDOW_S, FILTER_MIN_S, s):
+                effects.append(VoiceEffect(round(a, 2), round(e, 2), "filtered",
+                                           round(mean / max(usual, 1e-6), 2)))
+    return sorted(effects, key=lambda x: x.start_s)
+
+
+@dataclass(frozen=True)
+class SectionMatch:
+    section: str
+    written: int
+    same: int
+    semitone_off: int
+    octave_off: int
+    not_sung: int  # a slide, a breath or a rest where a note was written
+
+    @property
+    def same_share(self) -> float:
+        return self.same / self.written if self.written else 0.0
+
+
+def compare_to_written(sung: Sequence[tuple[float, float, int]],
+                       written: Sequence[tuple[str, float, float, int]]) -> list[SectionMatch]:
+    """For each written note (section, start, end, pitch, on the same timeline as ``sung``'s
+    start, end, pitch), the sung note at its middle: the same, a semitone off, an octave off,
+    or nothing sung there. One row per section, in order."""
+    starts = np.array([s for s, _e, _p in sung], dtype=float)
+    ends = np.array([e for _s, e, _p in sung], dtype=float)
+    pitches = [p for _s, _e, p in sung]
+    rows: dict[str, list[int]] = {}
+    for section, a, e, want in written:
+        r = rows.setdefault(section, [0, 0, 0, 0, 0])
+        r[0] += 1
+        mid = (a + e) / 2.0
+        k: np.ndarray = (np.where((starts <= mid) & (ends >= mid))[0] if len(starts)
+                         else np.zeros(0, dtype=int))
+        if not len(k):
+            r[4] += 1
+            continue
+        got = pitches[int(k[0])]
+        if got == want:
+            r[1] += 1
+        elif abs(got - want) == 1:
+            r[2] += 1
+        elif (got - want) % 12 == 0:
+            r[3] += 1
+    return [SectionMatch(name, *vals) for name, vals in rows.items()]

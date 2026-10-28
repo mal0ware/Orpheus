@@ -114,10 +114,10 @@ reference"). `compare_character` turns the difference between two sounds into co
 These are tested against the fake; a live listen in REAPER is still owed for the recipes, the
 tape-wobble JSFX and the library instruments.
 
-Fifteen more bridge commands were built and used live in July but don't have MCP tools yet:
-renaming, colouring, moving and deleting tracks; regions; automation envelopes; trimming, windowing and
-nudging items; factory presets; refreshing media and peaks; and instruments built from your own
-samples.
+More bridge commands were built and used live in July but don't have MCP tools yet: moving
+and deleting tracks; regions; automation envelopes; trimming, windowing and nudging items;
+factory presets; refreshing media and peaks; and instruments built from your own samples.
+(Renaming, colouring, muting and folders have tools now: `set_track_params`, `group_tracks`.)
 
 ### Verified on real REAPER
 
@@ -140,10 +140,12 @@ chords, holds, `(stop)`) and bass tab (`A0 -  E1 -`). A section, given as writte
 Claude writes with you, becomes a **lead sheet**: `arrange_lead_sheet` lays it into REAPER (markers,
 chords, bass riff, melody, drums, lyric markers), and `export_yue2_score` turns it into a score for
 YuE2. With the optional YuE2 backend switched on (below), `render_sketch` sings chosen sections
-and puts the take on a new `SKETCH (YuE2)` track at the section's bar, so you can hear the idea
-over the arrangement before you record it. YuE2 doesn't hold its score's tempo, so
-`align_vocal_take` then moves the take's vocal onto REAPER's bars phrase by phrase (below); it
-works on any sung take of a lead sheet and needs no YuE2.
+at the section's bar, so you can hear the idea over the arrangement before you record it. A YuE2
+take is one stereo WAV with its band, melody and voice effects baked in, so each take is then
+**unpacked** into a folder of tracks you can see and edit (below): the vocal lined up on REAPER's
+bars, the melody it actually sang as MIDI, the raw mix, and each stem that plays.
+`align_vocal_take`, the lining-up step, also works alone on any sung take of a lead sheet and
+needs no YuE2.
 
 A section can change the song's meter, tempo or key (a 6/8 bridge, a final chorus up a step, an
 outro that slows down with `ramp_to_bpm`). `arrange_lead_sheet` writes those changes into
@@ -202,9 +204,28 @@ replay file and its log.
 | `compose_melody` | YuE2 writes its own tune to your lyrics; `planned_score` comes back for `import_yue2_score` (pass the same `style`) |
 | `replay_of` | re-sing an earlier sketch folder with a new seed or more steps, at the same bar |
 | `measure_drift` | separate each take's vocal and report the tempo it was really sung at and how far it got ahead and behind (about a minute per 4-minute take) |
+| `unpack` (on by default) | each take into its own folder of tracks (below); `False` leaves the raw take alone |
 
 Each render takes about half its length on the 3080, and there is one per part, take and
 variation.
+
+**Unpacking a take.** After the renders, each take goes in a folder `Take #<seed> (YuE2)`:
+
+| Track | What it is |
+|---|---|
+| `· vocal on the bars` | the vocal, separated and lined up phrase by phrase; the one track left playing |
+| `· sung melody (MIDI)` | what the take actually sang, as notes on the bars (ReaSynth), to compare with your melody or copy from |
+| `· raw mix (YuE2)` | the take as YuE2 rendered it |
+| `· drums`, `bass`, `guitar`, `piano`, `other (YuE2 timing)` | each stem that plays, in YuE2's own timing; an empty one (no drums in the take) gets no track and a warning |
+
+Coloured regions mark where YuE2's voice changes on its own: much wider than usual (doubled or
+spread) or filtered (a phone or radio sound). Everything but the lined-up vocal is muted, nothing
+is deleted, and each take's result has `sung_vs_written`: per section, how many written notes it
+sang as written. Unpacking adds about two minutes per 4-minute take (one separation, one pitch
+track); a take whose tune YuE2 wrote (`compose_melody`) is left as rendered.
+
+Tracks have names that say what they are, so `set_track_params` can rename, colour (`color`,
+"#RRGGBB") and mute (`mute`) a track, and `group_tracks` puts tracks in a folder.
 
 **Lining a take up with the bars.** YuE2 doesn't keep its score's tempo. Take 8602 of "Attention,
 Please" sang at about 88.8 BPM against the score's 86, got 4.2 s ahead by the bridge, fell behind,

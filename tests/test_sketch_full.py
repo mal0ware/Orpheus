@@ -79,6 +79,7 @@ def run(project, install, sketches, tmp_path, monkeypatch):
     monkeypatch.setattr("orpheus_mcp.bridge.client.DEFAULT_BRIDGE_DIR", bridge_dir)
 
     def _run(sheet=None, **kw):
+        kw.setdefault("unpack", False)  # unpacking has its own tests
         with FakeReaperBridge(bridge_dir, make_handlers(project)):
             return render_sketch_impl(BridgeClient(), sheet or _sheet(), install=install, **kw)
     return _run

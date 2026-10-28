@@ -70,6 +70,7 @@ def run(project, install, sketches, tmp_path, monkeypatch):
     monkeypatch.setattr("orpheus_mcp.bridge.client.DEFAULT_BRIDGE_DIR", bridge_dir)
 
     def _run(sheet=None, **kw):
+        kw.setdefault("unpack", False)  # unpacking has its own tests
         with FakeReaperBridge(bridge_dir, make_handlers(project)):
             return render_sketch_impl(BridgeClient(), sheet or _sheet(), install=install, **kw)
     return _run
@@ -202,7 +203,7 @@ def test_a_sketch_that_ends_by_itself_is_left_unfaded(run, project):
 def test_the_fade_asked_of_reaper_is_two_seconds(install, sketches, monkeypatch):
     monkeypatch.setenv("FAKE_YUE_MODE", "truncate")
     bridge = _StubBridge()
-    render_sketch_impl(bridge, _sheet(), install=install, seed=1)
+    render_sketch_impl(bridge, _sheet(), install=install, seed=1, unpack=False)
     assert bridge.params["import_audio_files"]["fade_out_s"] == 2.0
 
 
@@ -249,12 +250,14 @@ class _StubBridge:
 
 def test_reaper_is_asked_where_the_bar_is_before_anything_renders(install, sketches):
     with pytest.raises(RuntimeError, match="not running"):
-        render_sketch_impl(_StubBridge(down=True), _sheet(), install=install, seed=1)
+        render_sketch_impl(_StubBridge(down=True), _sheet(), install=install, seed=1,
+                           unpack=False)
     assert not sketches.exists()
 
 
 def test_a_failed_import_still_returns_the_rendered_file(install, sketches):
-    out = render_sketch_impl(_StubBridge(import_fails=True), _sheet(), install=install, seed=1)
+    out = render_sketch_impl(_StubBridge(import_fails=True), _sheet(), install=install,
+                             seed=1, unpack=False)
     assert out["track"] is None and out["track_guid"] is None
     assert Path(out["wav"]).is_file()
     assert "could not open audio file" in out["import_error"]

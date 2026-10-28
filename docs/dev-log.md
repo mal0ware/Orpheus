@@ -61,6 +61,37 @@ stretched, silence stays digital silence, and pYIN itself runs on a sung verse.
 
 ---
 
+## 2026-10-28 — render_sketch unpacks every take (UX improvement 1)
+
+The owner picked the first improvement from `docs/ux/2026-10-28-attention-please-requests-and-ux.md`:
+a take should arrive as things you can see and edit, not one WAV. The aligner session's
+`align_vocal_take` (cherry-picked as 4a2bd4b; it had been rebased onto 2221ee8 and the branch had
+moved one docs commit since) is the base.
+
+- **Bridge:** `set_track_params(mute=...)` is the M button (no more -150 dB faders), and
+  `make_folder` (tool: `group_tracks`) puts tracks in a new folder track right before the first of
+  them, in the order given; a track that is or sits in a folder is refused (a folder's middle
+  tracks have depth 0, so "in a folder" is worked out from the depths above it). One undo block,
+  selection restored. 32 Lua checks in a new suite.
+- **`analysis/take_unpack.py`** (pure): `sung_notes` (pitch track -> notes), `stem_level` (empty
+  under -40 dBFS peak), `voice_effects` (wide: side/mid over 2x and 3 MADs above the take's usual
+  for 1 s; filtered: a voice under 300 Hz with under 15% of the usual low energy for 0.8 s),
+  `compare_to_written`. `ProjectTimeMap.quarters_at_time` maps project seconds back to quarters
+  (ramps included) so the MIDI lands on REAPER's bars and beats.
+- **`render_sketch(unpack=True)`**, the default: after all renders, per take track, one separation
+  pass (all stems), the vocal lined up (`_align_core`, the aligner's body, now also handing back
+  its alignment and time map), the sung MIDI on a ReaSynth track, effect regions, the stems that
+  play, the raw take renamed, all coloured, everything but the lined-up vocal muted, in a folder
+  `Take #<seed> (YuE2)`. A failure leaves the raw take and warns. `compose_melody` takes are never
+  unpacked (no written melody to line up with).
+- **Live** (a new scratch tab, `Documents\REAPER Media\Orpheus scratch\unpack check.rpp`, the
+  song's tab untouched): Chorus 1 sung by YuE2 seed 8602 and unpacked in 34 s. It sang 1.2% fast
+  and was 2 s late by bar 26; on the bars the worst window was 0.08 s off (median 0.02 s); 39 of
+  44 written notes sung as written; the folder (`ISBUS 1 1` .. `ISBUS 2 -1` in the saved .rpp),
+  colours and mutes as designed. That render had drums and guitar (the full take 2 had none).
+
+---
+
 ## 2026-10-28 — Melody v2 and the full-song vocal: YuE2 sings a male voice an octave down
 
 The owner approved mix v1 and asked for the whole song sung: the "window" chorus locked, the

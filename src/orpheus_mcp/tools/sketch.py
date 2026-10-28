@@ -76,10 +76,12 @@ def render_sketch_impl(
     adapters: list[YueAdapter] | list[dict] | None = None, compose_melody: bool = False,
     replay_of: str | Path | None = None, measure_drift: bool = False,
     separator: Separator | None = None, pitch_tracker: PitchTracker | None = None,
+    unpack: bool = True, stem_separator: StemSeparator | None = None,
 ) -> dict:
     """Scores checked, then REAPER's bar times (so a closed REAPER fails before the GPU runs),
     then one yue-synth render per part, take and variation, each imported time-locked
-    (and, with ``measure_drift``, measured against its score)."""
+    (and, with ``measure_drift``, measured against its score). Then, with ``unpack``, every
+    take unpacked into its folder of tracks (``_unpack_take``), after all the renders."""
     if not 1 <= takes <= MAX_TAKES:
         raise ValueError(f"takes must be 1 to {MAX_TAKES}")
     if not 1 <= variations <= MAX_VARIATIONS:
@@ -197,6 +199,27 @@ def render_sketch_impl(
                 tracks.append({"variation": j + 1, "seed": noise, "track": track_name,
                                "track_guid": track_guid, "parts": parts_out})
         out_takes.append({"lm_seed": lm_seed, "tracks": tracks})
+
+    if unpack and compose_melody:
+        warnings.append("unpack lines the vocal up with the sheet's melody, so a take whose tune "
+                        "YuE2 wrote is left as rendered")
+    elif unpack:
+        for take in out_takes:
+            for tr in take["tracks"]:
+                if not tr["track_guid"]:
+                    continue
+                label = f"Take #{take['lm_seed']}" + (f" v{tr['variation']}"
+                                                      if tr["variation"] > 1 else "")
+                try:
+                    tr["unpacked"] = _unpack_take(bridge, sheet, label, tr,
+                                                  stem_separator=stem_separator,
+                                                  pitch_tracker=pitch_tracker,
+                                                  warnings=warnings)
+                except Exception as exc:  # the take is rendered and on its track either way
+                    warnings.append(f"couldn't unpack {label} ({exc}); the raw take is on "
+                                    f"{tr['track']}")
+                else:
+                    tr["track"] = tr["unpacked"]["tracks"]["raw"]["name"]
 
     head_track = out_takes[0]["tracks"][0]
     head = head_track["parts"][0]
@@ -519,6 +542,29 @@ def align_vocal_take_impl(
     """REAPER's bar times first (a closed REAPER fails before the slow work), then the vocal
     (separated, or given), its pitch, the alignment, the aligned WAV and its JSON next to
     ``file``, and the import only when asked."""
+    return _align_core(
+        bridge, file, sheet, lead_sheet_path=lead_sheet_path, sections=sections,
+        vocal_stem=vocal_stem, separate=separate, score_bpm=score_bpm,
+        keep_unwritten=keep_unwritten, import_to_reaper=import_to_reaper, separator=separator,
+        pitch_tracker=pitch_tracker).result
+
+
+@dataclass
+class _Aligned:
+    result: dict  # what align_vocal_take returns
+    alignment: va.Alignment
+    tmap: va.ProjectTimeMap
+    melody: va.Melody
+
+
+def _align_core(
+    bridge, file: str | Path, sheet: LeadSheet | dict | None = None, *,
+    lead_sheet_path: str | Path | None = None, sections: list[str] | None = None,
+    vocal_stem: str | Path | None = None, separate: bool | None = None,
+    score_bpm: float | None = None, keep_unwritten: bool = False,
+    import_to_reaper: bool = False, separator: Separator | None = None,
+    pitch_tracker: PitchTracker | None = None,
+) -> _Aligned:
     import soundfile as sf
 
     path = Path(file)
@@ -628,7 +674,7 @@ def align_vocal_take_impl(
             warnings.append(f"the aligned vocal is written but REAPER did not import it "
                             f"({result['import_error']}); drag {out_wav} onto "
                             f"{alignment.start_s:.3f} s by hand")
-    return result
+    return _Aligned(result, alignment, tmap, melody)
 
 
 def part_drift(wav: Path, sheet: LeadSheet, part: ScorePart, *,
@@ -661,6 +707,178 @@ def _drift_warning(label: str, drift: dict) -> str | None:
             f"{drift['late_at_bar']}): align_vocal_take puts it on the bars")
 
 
+# --------------------------------------------------------------------------- #
+# unpack: a take as tracks the owner can see and edit (2026-10-28)
+# --------------------------------------------------------------------------- #
+
+UNPACK_STEMS = ("drums", "bass", "guitar", "piano", "other")  # beside the vocal, in this order
+UNPACK_COLOURS = {"folder": "#8CE600", "vocal": "#FF2D95", "midi": "#FF5FAF", "raw": "#B6FF00",
+                  "drums": "#FFB27A", "bass": "#C4A3FF", "guitar": "#FFD97A",
+                  "piano": "#8CC8FF", "other": "#B8F5D8"}
+EFFECT_COLOURS = {"wide": "#FF85C0", "filtered": "#FFE600"}
+OTHER_STEM_COLOUR = "#D0D0D0"
+MIDI_SYNTH = "ReaSynth"  # every REAPER has it, so the sung melody plays when unmuted
+MIDI_CHUNK = 400
+
+StemSeparator = Callable[[Path], tuple[dict[str, Path], str | None]]
+
+
+def _separate_stems(path: Path) -> tuple[dict[str, Path], str | None]:
+    """Every stem of a whole take from the rank-1 vocal separator, in one pass (BS-Roformer-SW
+    gives six on a free GPU), moved next to the take as ``stems/<take> - <stem>.flac``."""
+    import shutil
+
+    from orpheus_mcp.analysis import cachefs
+    from orpheus_mcp.analysis.separation import separate_region as separate_core
+    from orpheus_mcp.tools.reference import _resolve_separator_entry
+
+    entry = _resolve_separator_entry("vocals", None)
+    stems = separate_core(cachefs.decode(str(path)), entry, None)
+    out_dir = path.parent / "stems"
+    out_dir.mkdir(exist_ok=True)
+    out: dict[str, Path] = {}
+    for target, res in stems.items():
+        src = Path(res.stem_path)
+        dest = out_dir / f"{path.stem} - {target}{src.suffix}"
+        shutil.move(str(src), str(dest))
+        out[target] = dest
+    if "vocals" not in out:
+        raise ValueError(f"{entry.id} gave no vocal stem")
+    return out, entry.id
+
+
+def _written_by_section(melody: va.Melody) -> list[tuple[str, float, float, int]]:
+    """The written notes as (section, start, end, pitch) in quarters after the first sung bar."""
+    qps = melody.bpm / 60.0
+    out = []
+    for n in melody.notes:
+        sec = next((s.name for s in melody.sections if s.start_s <= n.start_s < s.end_s),
+                   melody.sections[-1].name)
+        out.append((sec, n.start_s * qps, n.end_s * qps, n.pitch))
+    return out
+
+
+def _unpack_take(bridge, sheet: LeadSheet, label: str, track: dict, *,
+                 stem_separator: StemSeparator | None, pitch_tracker: PitchTracker | None,
+                 warnings: list[str]) -> dict:
+    """One take's track, unpacked. Each part is separated once; its vocal goes on REAPER's bars
+    (the one track left playing), the melody it sang becomes MIDI, regions mark where the voice's
+    own effects change, and every stem that plays gets a track in YuE2's timing (where the raw
+    take sits). Then the raw take is renamed, everything but the lined-up vocal is muted, and
+    the lot goes in a folder."""
+    import soundfile as sf
+
+    from orpheus_mcp.analysis import take_unpack as tu
+
+    taken = {t["name"] for t in bridge.call("list_tracks")}
+
+    def free(name: str) -> str:
+        out, n = name, 2
+        while out in taken:
+            out, n = f"{name} ({n})", n + 1
+        taken.add(out)
+        return out
+
+    names = {"vocal": free(f"{label} · vocal on the bars"),
+             "midi": free(f"{label} · sung melody (MIDI)"),
+             "raw": free(f"{label} · raw mix (YuE2)")}
+    guids: dict[str, str] = {}
+    played: set[str] = set()
+    quiet: dict[str, float] = {}  # stems that never played: their peak dB
+    effects: list[dict] = []
+    compare: list[dict] = []
+    parts: list[dict] = []
+    model: str | None = None
+
+    def place(role: str, wav: Path, at_s: float) -> None:
+        params: dict = {"files": [str(wav)], "at_s": float(at_s)}
+        if role in guids:
+            params["track"] = guids[role]
+        got = bridge.call("import_audio_files", **params)
+        done = list(got.get("imported") or [])
+        if not done:
+            why = "; ".join(str(f.get("error")) for f in got.get("failed") or [])
+            raise ValueError(f"REAPER did not import {wav.name} ({why or 'nothing imported'})")
+        if role not in guids:
+            guids[role] = done[0]["track_guid"]
+            bridge.call("set_track_params", track=guids[role], name=names[role])
+
+    for part in track["parts"]:
+        wav = Path(part["wav"])
+        stems, model = (stem_separator or _separate_stems)(wav)
+        aligned = _align_core(bridge, wav, sheet, sections=part["sections"],
+                              vocal_stem=stems["vocals"], pitch_tracker=pitch_tracker)
+        res, a = aligned.result, aligned.alignment
+        warnings += [f"{label}: {w}" for w in res["warnings"]]
+        place("vocal", Path(res["aligned_wav"]), a.start_s)
+
+        notes = tu.sung_notes(a.pitch, va.PITCH_FPS, a.audio, a.sr)
+        q0 = aligned.tmap.quarters_at_time(np.array([a.start_s + n.start_s for n in notes]))
+        q1 = aligned.tmap.quarters_at_time(np.array([a.start_s + n.end_s for n in notes]))
+        midi = [{"pitch": n.pitch, "start_beat": round(float(s), 4),
+                 "duration_beats": round(max(0.05, float(e - s)), 4), "velocity": n.velocity}
+                for n, s, e in zip(notes, q0, q1, strict=True) if s >= 0.0]
+        if "midi" not in guids:
+            guids["midi"] = bridge.call("create_track", name=names["midi"])["guid"]
+            bridge.call("add_fx_by_name", track=guids["midi"], name=MIDI_SYNTH)
+        for i in range(0, len(midi), MIDI_CHUNK):
+            bridge.call("insert_midi_notes", track=guids["midi"], notes=midi[i:i + MIDI_CHUNK],
+                        at_bar=aligned.melody.start_bar)
+        sung = [(float(m["start_beat"]), float(m["start_beat"] + m["duration_beats"]),
+                 int(m["pitch"])) for m in midi]
+        for row in tu.compare_to_written(sung, _written_by_section(aligned.melody)):
+            compare.append({"section": row.section, "written_notes": row.written,
+                            "same_note": row.same, "semitone_off": row.semitone_off,
+                            "octave_off": row.octave_off, "not_sung": row.not_sung,
+                            "same_share": round(row.same_share, 2)})
+
+        for fx in tu.voice_effects(a.audio, a.sr, a.pitch, va.PITCH_FPS):
+            s0, s1 = a.start_s + fx.start_s, a.start_s + fx.end_s
+            bridge.call("add_region", name=f"{label}: {fx.label}", start_s=s0, end_s=s1,
+                        color=EFFECT_COLOURS[fx.kind])
+            effects.append({"kind": fx.kind, "label": fx.label, "start_s": round(s0, 2),
+                            "end_s": round(s1, 2),
+                            "bars": [aligned.tmap.bar_at(s0), aligned.tmap.bar_at(s1)]})
+
+        band = [t for t in UNPACK_STEMS if t in stems]
+        band += sorted(set(stems) - set(UNPACK_STEMS) - {"vocals"})
+        for target in band:
+            audio, sr = sf.read(str(stems[target]), always_2d=True, dtype="float32")
+            level = tu.stem_level(audio, sr)
+            if level.empty:
+                quiet[target] = min(quiet.get(target, 0.0), level.peak_db)
+                continue
+            played.add(target)
+            if target not in names:
+                names[target] = free(f"{label} · {target} (YuE2 timing)")
+            place(target, stems[target], float(part["start_s"]))
+        parts.append({"sections": part["sections"], "aligned_wav": res["aligned_wav"],
+                      "pieces": res["pieces"], "left_out": res["left_out"],
+                      "drift_before": res["drift_before"], "drift_after": res["drift_after"],
+                      "sung_notes": len(midi)})
+
+    guids["raw"] = track["track_guid"]
+    bridge.call("set_track_params", track=guids["raw"], name=names["raw"])
+    order = ["vocal", "midi", "raw"] + [t for t in list(UNPACK_STEMS) + sorted(played)
+                                        if t in guids and t not in ("vocal", "midi", "raw")]
+    order = list(dict.fromkeys(order))
+    for role in order:
+        bridge.call("set_track_params", track=guids[role], mute=role != "vocal")
+        bridge.call("set_track_color", track=guids[role],
+                    color=UNPACK_COLOURS.get(role, OTHER_STEM_COLOUR))
+    folder = bridge.call("make_folder", name=free(f"{label} (YuE2)"),
+                         tracks=[guids[r] for r in order], color=UNPACK_COLOURS["folder"])
+    empty = sorted(t for t in quiet if t not in played)
+    if empty:
+        warnings.append(f"{label} has no {' or '.join(empty)} (those stems stay under "
+                        f"{tu.EMPTY_PEAK_DB:g} dBFS), so they get no track")
+    return {"folder": folder["name"], "folder_guid": folder["track_guid"],
+            "tracks": {role: {"name": names[role], "track_guid": guids[role],
+                              "muted": role != "vocal"} for role in order},
+            "empty_stems": empty, "stem_model": model, "effects": effects,
+            "sung_vs_written": compare, "parts": parts}
+
+
 def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG001
     import importlib.util
 
@@ -685,12 +903,28 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG
         compose_melody: bool = False,
         replay_of: str | None = None,
         measure_drift: bool = False,
+        unpack: bool = True,
     ) -> dict:
         """Sing a lead sheet with YuE2 (local, on the GPU) and put each take on a NEW REAPER
-        track named 'SKETCH (YuE2) <section> #<seed>' at the first chosen section's bar (bars
-        count from 1 in sheet order, as arrange_lead_sheet lays them out). ``sections``: names
-        of a contiguous run (any case); leave it out for the whole sheet. ``style`` overrides
-        the sheet's style text. The same ``seed`` gives the same take.
+        track at the first chosen section's bar (bars count from 1 in sheet order, as
+        arrange_lead_sheet lays them out). ``sections``: names of a contiguous run (any case);
+        leave it out for the whole sheet. ``style`` overrides the sheet's style text. The same
+        ``seed`` gives the same take.
+
+        A YuE2 take is one stereo WAV with its band, melody and voice effects baked in, so by
+        default (``unpack``) each take is then unpacked into a folder 'Take #<seed> (YuE2)':
+        - '· vocal on the bars': the vocal separated and moved onto REAPER's bars phrase by
+          phrase (YuE2 runs a few percent fast); the one track left playing;
+        - '· sung melody (MIDI)': what the take actually sang, as notes on the bars (ReaSynth);
+        - '· raw mix (YuE2)': the take as rendered;
+        - '· <stem> (YuE2 timing)': drums, bass, guitar, piano, other, each only if it plays;
+        - coloured regions where YuE2's voice turns wide (doubled, spread) or filtered (phone,
+          radio).
+        Everything but the lined-up vocal is muted, nothing is deleted. Each take gets
+        ``unpacked``: its tracks, the stems that were empty, the effects with their bars, and
+        ``sung_vs_written`` per section. It adds about two minutes per 4-minute take (one
+        separation, one pitch track). ``unpack=False`` leaves the raw take alone, as before;
+        a take whose tune YuE2 wrote (``compose_melody``) is never unpacked.
 
         Meter and key changes are sung inside one score. A YuE2 score has one tempo, so where
         the sheet changes tempo the take is sung in parts, each placed at its own bar on the
@@ -737,7 +971,8 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG
             BridgeClient(), lead_sheet, sections=sections, style=style, seed=seed,
             takes=takes, variations=variations, steps=steps, guidance=guidance,
             melody_sampling=melody_sampling, sound_sampling=sound_sampling, adapters=adapters,
-            compose_melody=compose_melody, replay_of=replay_of, measure_drift=measure_drift)
+            compose_melody=compose_melody, replay_of=replay_of, measure_drift=measure_drift,
+            unpack=unpack)
 
     @mcp.tool(annotations=_RO)
     def list_yue2_adapters() -> dict:

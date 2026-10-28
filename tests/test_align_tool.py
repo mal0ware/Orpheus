@@ -307,7 +307,7 @@ def test_render_sketch_measures_how_far_each_take_drifted(tmp_path, bridge_dir, 
 
     with FakeReaperBridge(bridge_dir, make_handlers(project_for(s))):
         out = render_sketch_impl(BridgeClient(), s, sections=names[first:], install=install,
-                                 seed=5, measure_drift=True, separator=separator,
+                                 seed=5, measure_drift=True, separator=separator, unpack=False,
                                  pitch_tracker=lambda a, sr: take.pitch)
     part = out["takes"][0]["tracks"][0]["parts"][0]
     assert seen == [Path(part["wav"])]
@@ -319,5 +319,5 @@ def test_render_sketch_measures_how_far_each_take_drifted(tmp_path, bridge_dir, 
                for w in out["warnings"])
     with FakeReaperBridge(bridge_dir, make_handlers(project_for(s))):
         quiet = render_sketch_impl(BridgeClient(), s, sections=names[first:], install=install,
-                                   seed=5)
+                                   seed=5, unpack=False)
     assert "drift" not in quiet["takes"][0]["tracks"][0]["parts"][0]

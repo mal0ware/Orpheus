@@ -188,6 +188,7 @@ class ProjectTimeMap:
             steady = abs(span - length * 60.0 / a) <= 1e-3
             glide = abs(b - a) > 1e-6 and abs(span - length * 120.0 / (a + b)) <= 2e-3
             self._ramp[k] = glide and not steady
+        self._inverse: tuple[np.ndarray, np.ndarray] | None = None  # quarters_at_time's table
 
     def time_at_quarters(self, quarters: np.ndarray | float) -> np.ndarray:
         q = np.atleast_1d(np.asarray(quarters, dtype=float))
@@ -215,6 +216,16 @@ class ProjectTimeMap:
 
     def __call__(self, score_s: np.ndarray | float) -> np.ndarray:
         return self.time_at_quarters(np.asarray(score_s, dtype=float) * self.bpm / 60.0)
+
+    def quarters_at_time(self, time_s: np.ndarray | float) -> np.ndarray:
+        """The other way: quarters after the first sung bar at REAPER project seconds, so a
+        note heard at a time lands on REAPER's bars and beats (ramps and meter changes
+        included). Sampled every 1/64 quarter and interpolated; time only ever moves forward."""
+        if self._inverse is None:
+            grid = np.arange(self._q[0] - 64.0, self._q[-1] + 64.0, 1.0 / 64.0)
+            self._inverse = (self.time_at_quarters(grid), grid)
+        times, grid = self._inverse
+        return np.interp(np.atleast_1d(np.asarray(time_s, dtype=float)), times, grid)
 
     def bar_at(self, time_s: float) -> int:
         """The bar whose line is the last at or before ``time_s`` (the first bar before it)."""
