@@ -1251,6 +1251,26 @@ end
 HANDLERS.set_track_params = function(p)
   local tr, rerr = resolve_track(p.track)
   if not tr then err(rerr) end
+  -- name: rename the track (2026-10-28, so a project full of takes says which is which). Refused
+  -- when the bridge could no longer tell it apart by name: blank, "master", a number, a GUID
+  -- shape, or another track's name. One undo block.
+  if p.name ~= nil then
+    local new = tostring(p.name):match("^%s*(.-)%s*$")
+    if new == "" then err("set_track_params: name must not be blank") end
+    if new:lower() == "master" then err("set_track_params: 'master' names the master track") end
+    if tonumber(new) or new:sub(1, 1) == "{" then
+      err("set_track_params: a name can't be a number or start with '{' (those address tracks "
+          .. "by index and GUID)")
+    end
+    if tr == (reaper.GetMasterTrack and reaper.GetMasterTrack(0)) then
+      err("set_track_params: the master track can't be renamed")
+    end
+    local other = resolve_track(new)
+    if other and other ~= tr then err("set_track_params: another track is named '" .. new .. "'") end
+    reaper.Undo_BeginBlock()
+    reaper.GetSetMediaTrackInfo_String(tr, "P_NAME", new, true)
+    reaper.Undo_EndBlock("Orpheus: rename track to " .. new, -1)
+  end
   local vdb = tonumber(p.volume_db)
   if p.volume_db ~= nil and vdb then
     reaper.SetMediaTrackInfo_Value(tr, "D_VOL", 10.0 ^ (vdb / 20.0))
@@ -1264,8 +1284,10 @@ HANDLERS.set_track_params = function(p)
   -- uses) so the JSON result never carries a non-finite number.
   local vol = reaper.GetMediaTrackInfo_Value(tr, "D_VOL")
   local vol_db = (vol and vol > 0) and (20.0 * math.log(vol, 10)) or -150.0
+  local _, name_now = reaper.GetTrackName(tr)
   return {
     track_guid = reaper.GetTrackGUID(tr),
+    name = name_now,
     volume_db = vol_db,
     pan = reaper.GetMediaTrackInfo_Value(tr, "D_PAN"),
   }

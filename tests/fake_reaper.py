@@ -778,6 +778,18 @@ def make_handlers(project: FakeReaperProject) -> dict:
 
     def set_track_params(p):
         tr = project.resolve_track(p["track"])
+        if p.get("name") is not None:  # the Lua's rules, executable spec
+            new = str(p["name"]).strip()
+            if not new:
+                raise ValueError("set_track_params: name must not be blank")
+            if new.lower() == "master":
+                raise ValueError("set_track_params: 'master' names the master track")
+            if new.lstrip("+-").replace(".", "", 1).isdigit() or new.startswith("{"):
+                raise ValueError("set_track_params: a name can't be a number or start with "
+                                  "'{' (those address tracks by index and GUID)")
+            if any(t is not tr and t.name == new for t in project.tracks):
+                raise ValueError(f"set_track_params: another track is named '{new}'")
+            tr.name = new
         if p.get("volume_db") is not None:
             # Mirror the Lua exactly: dB -> linear D_VOL -> read back as dB with the
             # -150 floor (a deep-enough dB underflows the linear gain to 0.0 -> -inf).
@@ -785,7 +797,8 @@ def make_handlers(project: FakeReaperProject) -> dict:
             tr.volume_db = (20.0 * math.log10(vol)) if vol > 0 else -150.0
         if p.get("pan") is not None:
             tr.pan = max(-1.0, min(1.0, float(p["pan"])))
-        return {"track_guid": tr.guid, "volume_db": tr.volume_db, "pan": tr.pan}
+        return {"track_guid": tr.guid, "name": tr.name, "volume_db": tr.volume_db,
+                "pan": tr.pan}
 
     # -- set_envelope_points / get_envelope_points — executable spec for the Lua ------- #
 

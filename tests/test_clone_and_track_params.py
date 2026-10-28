@@ -213,6 +213,23 @@ def test_set_track_params_floors_zero_volume_at_minus_150(client, project):
     assert res["volume_db"] == pytest.approx(-150.0)
 
 
+def test_set_track_params_renames(client, project):
+    tr = FakeTrack(guid=project._next_guid(), name="SKETCH (YuE2) Verse 1 to Outro Tail #8602")
+    project.tracks.append(tr)
+    res = client.call("set_track_params", track=tr.guid, name="  Take 2 (#8602)  ")
+    assert res["name"] == "Take 2 (#8602)" and tr.name == "Take 2 (#8602)"
+    assert client.call("set_track_params", track="Take 2 (#8602)")["track_guid"] == tr.guid
+
+
+@pytest.mark.parametrize("bad", ["", "  ", "master", "Master", "3", "{guid}", "other"])
+def test_set_track_params_refuses_names_tracks_could_not_be_told_apart_by(client, project, bad):
+    project.tracks.append(FakeTrack(guid=project._next_guid(), name="other"))
+    project.tracks.append(FakeTrack(guid=project._next_guid(), name="bus"))
+    with pytest.raises(BridgeError, match="set_track_params"):
+        client.call("set_track_params", track="bus", name=bad)
+    assert [t.name for t in project.tracks] == ["other", "bus"]
+
+
 def test_set_track_params_unknown_track_errors(client, project):
     with pytest.raises(BridgeError, match="no track named"):
         client.call("set_track_params", track="nope", volume_db=0.0)
@@ -273,6 +290,9 @@ async def test_set_track_params_tool_end_to_end(mcp_client, project):
     assert res.data["volume_db"] == pytest.approx(-4.5)
     assert res.data["pan"] == pytest.approx(0.6)
     assert tr.pan == pytest.approx(0.6)
+    async with mcp_client as c:
+        res = await c.call_tool("set_track_params", {"track": "bus", "name": "Drum Bus"})
+    assert res.data["name"] == "Drum Bus" and tr.name == "Drum Bus"
 
 
 # --------------------------------------------------------------------------- #

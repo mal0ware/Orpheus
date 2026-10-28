@@ -418,6 +418,29 @@ bus.vol = 0.0
 local r7d = call("set_track_params", { track = "bus" })
 approx(r7d.result.volume_db, -150.0, "zero linear gain floors at -150 dB")
 
+-- 7e. name renames the track (trimmed, one undo block) and reads back; the GUID still finds it.
+bus.vol = 1.0
+local undo_before = proj.undo_begins
+local r7e = call("set_track_params", { track = "bus", name = "  Lead Vocal  " })
+eq(r7e.ok, true, "rename ok")
+eq(bus.name, "Lead Vocal", "the track is renamed, surrounding spaces trimmed")
+eq(r7e.result.name, "Lead Vocal", "result carries the new name")
+eq(proj.undo_begins, undo_before + 1, "a rename is one undo block")
+eq(call("set_track_params", { track = "Lead Vocal" }).result.track_guid, bus.guid,
+   "the new name resolves to the same track")
+local r7f = call("set_track_params", { track = bus.guid, volume_db = -3.0 })
+eq(r7f.result.name, "Lead Vocal", "a call without name leaves it and reads it back")
+
+-- 7f. names the bridge could no longer tell apart are refused, and nothing changes.
+new_track("other")
+for _, bad in ipairs({ "", "   ", "master", "MASTER", "7", "{ABC}", "other" }) do
+  local r = call("set_track_params", { track = "Lead Vocal", name = bad })
+  eq(r.ok, false, "refused name '" .. bad .. "'")
+  eq(bus.name, "Lead Vocal", "refused name '" .. bad .. "' changes nothing")
+end
+ok(tostring(call("set_track_params", { track = "Lead Vocal", name = "other" }).error)
+   :find("another track is named"), "duplicate-name error message")
+
 -- 7e. unknown track is a clean error.
 local r7e = call("set_track_params", { track = "ghost", pan = 0.0 })
 eq(r7e.ok, false, "unknown track -> ok=false")
