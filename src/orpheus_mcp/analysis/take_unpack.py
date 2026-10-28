@@ -13,12 +13,19 @@ unpacks each take into tracks; this module is the measuring half, pure (no REAPE
 - ``voice_effects``: stretches where the take's own vocal processing changes: much wider stereo
   than the take usually is (doubling, spread), or a filtered voice (a phone or radio sound: a low
   note with its fundamental cut away).
-- ``compare_to_written``: per section, how many written notes were sung as written.
+- ``on_the_bars``: sung notes as quarter notes after the first sung bar, through REAPER's own
+  tempo map (meter changes and ramps included), ready for ``insert_midi_notes``.
+- ``diff_to_written``: note by note, what the take did with the written melody (2026-10-28,
+  for ``align_vocal_take(midi=True)``: a singer or YuE2 sometimes changes the tune, and the
+  owner wants to see where). Each written note is sung as written (``same``), sung on another
+  pitch (``changed``) or not sung (``dropped``); a sung note the melody doesn't explain is
+  ``added``, or an ``ornament`` when it is a short scoop, glide, fall-off or turn joined to the
+  melody. ``compare_to_written`` counts them per section.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -27,6 +34,14 @@ MOVE_ST = 0.6  # semitones off the current note that start a new one
 MOVE_FRAMES = 4  # for this many 10 ms frames
 MIN_NOTE_S = 0.07
 SMOOTH_FRAMES = 5  # median filter on the pitch track
+MIN_BEATS = 0.05  # the shortest note written to MIDI, in quarter notes
+
+COVER_MIN = 0.3  # a written note is sung when sung notes cover this share of it
+EARLY_LATE_S = 0.15  # its own pitch starting this close is the note, sung early or late
+ADDED_MIN_S = 0.12  # shorter unexplained notes are pitch-track blips, not counted at all
+ORNAMENT_S = 0.25  # a shorter unexplained note joined to a note of the melody decorates it
+JOINED_S = 0.03  # sung notes this close have no breath between them
+NOTE_NAMES = ("C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B")  # the owner's
 
 EMPTY_PEAK_DB = -40.0  # a stem that never gets louder than this is empty
 ACTIVE_DB = -40.0  # a 100 ms frame louder than this is playing
@@ -297,43 +312,188 @@ def splice(old: np.ndarray, new: np.ndarray, sr: int, *, old_start_s: float, new
     return out, round(cut_a, 3), round(cut_b, 3)
 
 
+def note_name(pitch: int) -> str:
+    """A MIDI number as the owner writes notes: flats, middle C is C4 (61 -> 'Db4')."""
+    return f"{NOTE_NAMES[pitch % 12]}{pitch // 12 - 1}"
+
+
+# --------------------------------------------------------------------------- #
+# The sung melody on REAPER's bars, against the written one
+# --------------------------------------------------------------------------- #
+
+
+@dataclass(frozen=True)
+class BeatNote:
+    """A sung note on REAPER's bars: quarter notes after the first sung bar (negative before
+    it), and where it sounds in project seconds."""
+
+    pitch: int
+    start_beat: float
+    duration_beats: float
+    velocity: int
+    start_s: float
+    end_s: float
+
+    def as_midi(self) -> dict:
+        """The note as ``insert_midi_notes`` takes it."""
+        return {"pitch": self.pitch, "start_beat": self.start_beat,
+                "duration_beats": self.duration_beats, "velocity": self.velocity}
+
+
+def on_the_bars(notes: Sequence[SungNote], origin_s: float,
+                quarters_at_time: Callable[[np.ndarray], np.ndarray]) -> list[BeatNote]:
+    """``notes`` (seconds after ``origin_s``, a project time) in quarter notes after the first
+    sung bar, by ``quarters_at_time`` (``ProjectTimeMap.quarters_at_time`` built on REAPER's
+    own quarter notes), so a note lands where it sounds through meter changes and ramps. Each
+    is at least ``MIN_BEATS`` long."""
+    if not notes:
+        return []
+    on = np.array([origin_s + n.start_s for n in notes])
+    off = np.array([origin_s + n.end_s for n in notes])
+    q0, q1 = quarters_at_time(on), quarters_at_time(off)
+    return [BeatNote(n.pitch, round(float(a), 4), round(max(MIN_BEATS, float(b - a)), 4),
+                     n.velocity, round(float(s), 4), round(float(e), 4))
+            for n, a, b, s, e in zip(notes, q0, q1, on, off, strict=True)]
+
+
+@dataclass(frozen=True)
+class NoteDiff:
+    """One written note and what was sung there, or one sung note the melody doesn't explain.
+    ``kind``: ``same``, ``changed`` (sung on another pitch), ``dropped`` (written, nothing sung
+    there), ``added`` (sung, not written) or ``ornament`` (a short note joined to the melody: a
+    scoop into a note, a glide, a fall-off, a turn). Times are the written note's, or the sung
+    note's."""
+
+    kind: str
+    section: str
+    start_s: float
+    end_s: float
+    written: int | None
+    sung: int | None
+
+    @property
+    def interval(self) -> int | None:
+        """Sung minus written, in semitones, for a changed note."""
+        if self.written is None or self.sung is None:
+            return None
+        return self.sung - self.written
+
+
+def diff_to_written(sung: Sequence[tuple[float, float, int]],
+                    written: Sequence[tuple[str, float, float, int]],
+                    sections: Sequence[tuple[str, float]] = (), *,
+                    min_added: float = ADDED_MIN_S,
+                    early_late: float = EARLY_LATE_S) -> list[NoteDiff]:
+    """Note by note, the take against its melody. ``sung``: (start, end, pitch); ``written``:
+    (section, start, end, pitch); ``sections``: (name, start), all on one timeline (seconds,
+    for ``min_added`` and ``early_late``).
+
+    A written note is ``same`` when a sung note of its pitch overlaps ``COVER_MIN`` of the
+    shorter of the two, or starts within ``early_late`` of it (sung a little early or late,
+    which by overlap alone lands a quick line on its neighbours' notes). Otherwise it is
+    ``dropped`` when sung notes cover under ``COVER_MIN`` of it (a breath, a rest or a slide
+    where a note was written), else ``changed`` to the sung note overlapping it most. A sung
+    note is explained when it is that note for some written note, or is sung as one by that
+    rule (one note sung in two pieces, two repeated notes sung as one). Any other note at least
+    ``min_added`` long is an ``ornament`` when it is shorter than ``ORNAMENT_S`` and joined to
+    an explained note (on take 8602, 45 of 74 such notes: scoops a step below into a note,
+    glides, fall-offs, turns), else ``added`` (a note sung in a rest, a held note the melody
+    doesn't have, a run). Sorted by time."""
+    s_on = np.array([a for a, _e, _p in sung], dtype=float)
+    s_off = np.array([e for _a, e, _p in sung], dtype=float)
+    s_pitch = np.array([p for _a, _e, p in sung], dtype=int)
+    explained = np.zeros(len(sung), dtype=bool)
+    out: list[NoteDiff] = []
+    for section, a, e, want in written:
+        overlap = np.minimum(e, s_off) - np.maximum(a, s_on)
+        hit = overlap > 0
+        shorter = np.maximum(np.minimum(e - a, s_off - s_on), 1e-9)
+        near = (s_pitch == want) & ((hit & (overlap >= COVER_MIN * shorter))
+                                    | (np.abs(s_on - a) <= early_late))
+        if near.any():
+            explained |= near
+            out.append(NoteDiff("same", section, a, e, want, want))
+            continue
+        cover = float(overlap[hit].sum()) / (e - a) if e > a else 0.0
+        if not hit.any() or cover < COVER_MIN:
+            out.append(NoteDiff("dropped", section, a, e, want, None))
+            continue
+        k = int(np.argmax(np.where(hit, overlap, -np.inf)))
+        explained[k] = True
+        got = int(s_pitch[k])
+        out.append(NoteDiff("same" if got == want else "changed", section, a, e, want, got))
+
+    starts = sorted(sections, key=lambda x: x[1])
+
+    def section_at(t: float) -> str:
+        if starts:
+            return next((name for name, s in reversed(starts) if s <= t), starts[0][0])
+        before = [w for w in written if w[1] <= t] or list(written[:1])
+        return max(before, key=lambda w: w[1])[0] if before else ""
+
+    order = [int(j) for j in np.argsort(s_on, kind="stable")]
+    for at, j in enumerate(order):
+        length = s_off[j] - s_on[j]
+        if explained[j] or length < min_added:
+            continue
+        before = order[at - 1] if at else None
+        after = order[at + 1] if at + 1 < len(order) else None
+        joined = ((before is not None and explained[before]
+                   and s_on[j] - s_off[before] <= JOINED_S)
+                  or (after is not None and explained[after]
+                      and s_on[after] - s_off[j] <= JOINED_S))
+        kind = "ornament" if joined and length < ORNAMENT_S else "added"
+        out.append(NoteDiff(kind, section_at(float(s_on[j])), float(s_on[j]), float(s_off[j]),
+                            None, int(s_pitch[j])))
+    return sorted(out, key=lambda d: (d.start_s, d.written is None))
+
+
 @dataclass(frozen=True)
 class SectionMatch:
     section: str
     written: int
     same: int
+    changed: int  # sung on another pitch: semitone_off and octave_off are among these
     semitone_off: int
     octave_off: int
-    not_sung: int  # a slide, a breath or a rest where a note was written
+    dropped: int  # a slide, a breath or a rest where a note was written
+    added: int  # sung notes the melody doesn't have
+    ornaments: int = 0  # short notes joined to the melody: scoops, glides, fall-offs, turns
 
     @property
     def same_share(self) -> float:
         return self.same / self.written if self.written else 0.0
 
 
-def compare_to_written(sung: Sequence[tuple[float, float, int]],
-                       written: Sequence[tuple[str, float, float, int]]) -> list[SectionMatch]:
-    """For each written note (section, start, end, pitch, on the same timeline as ``sung``'s
-    start, end, pitch), the sung note at its middle: the same, a semitone off, an octave off,
-    or nothing sung there. One row per section, in order."""
-    starts = np.array([s for s, _e, _p in sung], dtype=float)
-    ends = np.array([e for _s, e, _p in sung], dtype=float)
-    pitches = [p for _s, _e, p in sung]
-    rows: dict[str, list[int]] = {}
-    for section, a, e, want in written:
-        r = rows.setdefault(section, [0, 0, 0, 0, 0])
-        r[0] += 1
-        mid = (a + e) / 2.0
-        k: np.ndarray = (np.where((starts <= mid) & (ends >= mid))[0] if len(starts)
-                         else np.zeros(0, dtype=int))
-        if not len(k):
-            r[4] += 1
+def section_counts(diffs: Sequence[NoteDiff],
+                   order: Sequence[str] = ()) -> list[SectionMatch]:
+    """``diff_to_written``'s notes counted per section: in ``order`` (names), then any others
+    as they come."""
+    rows: dict[str, list[int]] = {name: [0] * 8 for name in order}
+    for d in diffs:
+        r = rows.setdefault(d.section, [0] * 8)
+        if d.kind in ("added", "ornament"):
+            r[6 if d.kind == "added" else 7] += 1
             continue
-        got = pitches[int(k[0])]
-        if got == want:
+        r[0] += 1
+        if d.kind == "same":
             r[1] += 1
-        elif abs(got - want) == 1:
+        elif d.kind == "dropped":
+            r[5] += 1
+        else:
             r[2] += 1
-        elif (got - want) % 12 == 0:
-            r[3] += 1
-    return [SectionMatch(name, *vals) for name, vals in rows.items()]
+            step = abs(d.interval or 0)
+            r[3] += step == 1
+            r[4] += step % 12 == 0
+    return [SectionMatch(name, *vals) for name, vals in rows.items() if any(vals)]
+
+
+def compare_to_written(sung: Sequence[tuple[float, float, int]],
+                       written: Sequence[tuple[str, float, float, int]],
+                       sections: Sequence[tuple[str, float]] = (), *,
+                       min_added: float = ADDED_MIN_S) -> list[SectionMatch]:
+    """Per section, how many written notes were sung as written, on another pitch (a semitone
+    or an octave off among them) or not at all, and how many notes were added or decorate the
+    melody (``diff_to_written``). One row per section with notes, in order."""
+    return section_counts(diff_to_written(sung, written, sections, min_added=min_added),
+                          [name for name, _s in sections])

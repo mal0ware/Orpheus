@@ -28,6 +28,7 @@ import numpy as np
 from fastmcp import FastMCP
 from pydantic import Field
 
+from orpheus_mcp.analysis import take_unpack as tu
 from orpheus_mcp.analysis import vocal_align as va
 from orpheus_mcp.backends import yue2
 from orpheus_mcp.bridge import BridgeClient
@@ -41,6 +42,7 @@ from orpheus_mcp.notation.yue2_abc import (
     split_parts,
 )
 from orpheus_mcp.notation.yue2_check import check_yue2_abc
+from orpheus_mcp.tools.compose import _write_notes
 
 _DESTRUCTIVE = {"destructiveHint": True}
 _RO = {"readOnlyHint": True}
@@ -482,10 +484,13 @@ def _load_sheet(sheet: LeadSheet | dict | None, sheet_path: str | Path | None) -
 
 
 def _time_map(bridge, melody: va.Melody, settings: list[SectionSettings], first: int,
-              stop: int, warnings: list[str]) -> va.ProjectTimeMap:
+              stop: int, warnings: list[str]) -> tuple[va.ProjectTimeMap, dict[int, dict]]:
     """REAPER's bar lines from the first sung bar to a few bars past the last, in one round
-    trip, with a warning wherever REAPER's meter differs from the sheet's."""
-    bars = list(range(melody.start_bar, melody.start_bar + melody.bars + EXTRA_BARS + 1))
+    trip, with a warning wherever REAPER's meter differs from the sheet's. Also hands back
+    REAPER's answer for each bar, the bar before the first sung one included (where an early
+    note's MIDI starts)."""
+    lines = list(range(melody.start_bar, melody.start_bar + melody.bars + EXTRA_BARS + 1))
+    bars = ([melody.start_bar - 1] if melody.start_bar > 1 else []) + lines
     got = bridge.batch([{"fn": "get_bar_time", "params": {"bar": bar}} for bar in bars])
     by_bar = {bar: r for bar, r in zip(bars, got, strict=True)}
     for st in settings[first:stop]:
@@ -494,9 +499,10 @@ def _time_map(bridge, melody: va.Melody, settings: list[SectionSettings], first:
             warnings.append(f"REAPER's meter at bar {st.start_bar} is {meter[0]}/{meter[1]} but "
                             f"{st.name} is in {st.meter[0]}/{st.meter[1]}: its bars land on "
                             "REAPER's bar lines with the beats spread evenly between them")
-    return va.ProjectTimeMap(
+    tmap = va.ProjectTimeMap(
         [va.BarTime(bar, melody.quarters_at_bar(bar), float(by_bar[bar]["time_s"]),
-                    float(by_bar[bar]["bpm"])) for bar in bars], bpm=melody.bpm)
+                    float(by_bar[bar]["bpm"])) for bar in lines], bpm=melody.bpm)
+    return tmap, by_bar
 
 
 def _free_path(path: Path) -> Path:
@@ -537,16 +543,20 @@ def align_vocal_take_impl(
     vocal_stem: str | Path | None = None, separate: bool | None = None,
     score_bpm: float | None = None, keep_unwritten: bool = False,
     import_to_reaper: bool = False, separator: Separator | None = None,
-    pitch_tracker: PitchTracker | None = None,
+    pitch_tracker: PitchTracker | None = None, midi: bool = False,
 ) -> dict:
     """REAPER's bar times first (a closed REAPER fails before the slow work), then the vocal
     (separated, or given), its pitch, the alignment, the aligned WAV and its JSON next to
-    ``file``, and the import only when asked."""
-    return _align_core(
+    ``file``, and the import only when asked. With ``midi``, the notes the aligned take sang
+    and how they differ from the written melody; a MIDI track only with the import."""
+    aligned = _align_core(
         bridge, file, sheet, lead_sheet_path=lead_sheet_path, sections=sections,
         vocal_stem=vocal_stem, separate=separate, score_bpm=score_bpm,
         keep_unwritten=keep_unwritten, import_to_reaper=import_to_reaper, separator=separator,
-        pitch_tracker=pitch_tracker).result
+        pitch_tracker=pitch_tracker)
+    if midi:
+        _sung_melody_out(bridge, aligned, write=import_to_reaper)
+    return aligned.result
 
 
 @dataclass
@@ -555,6 +565,8 @@ class _Aligned:
     alignment: va.Alignment
     tmap: va.ProjectTimeMap
     melody: va.Melody
+    bar_times: dict[int, dict]  # REAPER's get_bar_time for each bar _time_map read
+    prefix: str = ""  # the aligned vocal's track name starts with this
 
 
 def _align_core(
@@ -592,7 +604,7 @@ def _align_core(
     melody = va.written_melody(sheet, first, stop, bpm=bpm)
     if not melody.notes:
         raise ValueError("no melody in the chosen sections to line the take up with")
-    tmap = _time_map(bridge, melody, settings, first, stop, warnings)
+    tmap, bar_times = _time_map(bridge, melody, settings, first, stop, warnings)
 
     if vocal_stem is not None:
         stem, source, model = Path(vocal_stem), "given", None
@@ -646,6 +658,7 @@ def _align_core(
                         "sing other notes there); listen before you use it")
 
     moves = [p.move_s for p in alignment.placed]
+    prefix = SKETCH_PREFIX if meta else ""
     result: dict = {
         "aligned_wav": str(out_wav), "pieces_json": str(sidecar),
         "start_s": alignment.start_s, "start_bar": melody.start_bar, "first_bar_s": anchor,
@@ -660,7 +673,6 @@ def _align_core(
         "warnings": warnings,
     }
     if import_to_reaper:
-        prefix = SKETCH_PREFIX if meta else ""
         imported = bridge.call("import_audio_files", files=[str(out_wav)],
                                at_s=float(alignment.start_s), name_prefix=prefix)
         done = list(imported.get("imported") or [])
@@ -674,7 +686,7 @@ def _align_core(
             warnings.append(f"the aligned vocal is written but REAPER did not import it "
                             f"({result['import_error']}); drag {out_wav} onto "
                             f"{alignment.start_s:.3f} s by hand")
-    return _Aligned(result, alignment, tmap, melody)
+    return _Aligned(result, alignment, tmap, melody, bar_times, prefix)
 
 
 def part_drift(wav: Path, sheet: LeadSheet, part: ScorePart, *,
@@ -708,17 +720,163 @@ def _drift_warning(label: str, drift: dict) -> str | None:
 
 
 # --------------------------------------------------------------------------- #
+# The sung melody as MIDI, against the written one (2026-10-28)
+# --------------------------------------------------------------------------- #
+
+MIDI_SYNTH = "ReaSynth"  # every REAPER has it, so the sung melody plays when unmuted
+MIDI_COLOUR = "#FF5FAF"
+MIDI_TRACK_SUFFIX = " · sung melody (MIDI)"
+MAX_CHANGES = 50  # changes listed in align_vocal_take's result; its JSON has all of them
+
+
+@dataclass
+class _SungMelody:
+    notes: list[tu.BeatNote]  # quarter notes after the first sung bar, by REAPER's own count
+    diffs: list[tu.NoteDiff]  # project seconds
+    rows: list[tu.SectionMatch]
+    at_bar: int  # the bar the MIDI starts from
+    midi: list[dict]  # the notes for insert_midi_notes, in beats from ``at_bar``
+    cut: int  # notes before the project's first bar, which MIDI can't hold
+    bar_q: dict[int, float]  # each read bar line in REAPER's quarters after the first sung bar
+    beats: va.ProjectTimeMap  # project seconds -> those quarters
+
+
+def _sung_melody(aligned: _Aligned) -> _SungMelody:
+    """The notes the lined-up take sang (``take_unpack.sung_notes`` on the moved pitch track),
+    on REAPER's own quarter notes (its ``qn`` at each bar line, which differ from the sheet's
+    where REAPER's meter does), and note by note against the written melody there."""
+    a, melody, times = aligned.alignment, aligned.melody, aligned.bar_times
+    q0 = float(times[melody.start_bar]["qn"])
+    bar_q = {bar: float(r["qn"]) - q0 for bar, r in sorted(times.items())}
+    beats = va.ProjectTimeMap([va.BarTime(bar, bar_q[bar], float(r["time_s"]), float(r["bpm"]))
+                               for bar, r in sorted(times.items())], bpm=melody.bpm)
+    notes = tu.on_the_bars(tu.sung_notes(a.pitch, va.PITCH_FPS, a.audio, a.sr), a.start_s,
+                           beats.quarters_at_time)
+
+    on = aligned.tmap(np.array([n.start_s for n in melody.notes]))
+    off = aligned.tmap(np.array([n.end_s for n in melody.notes]))
+    written = [(next((s.name for s in melody.sections if s.start_s <= n.start_s < s.end_s),
+                     melody.sections[-1].name), float(x), float(y), n.pitch)
+               for n, x, y in zip(melody.notes, on, off, strict=True)]
+    starts = aligned.tmap(np.array([s.start_s for s in melody.sections]))
+    sections = [(s.name, float(t)) for s, t in zip(melody.sections, starts, strict=True)]
+    diffs = tu.diff_to_written([(n.start_s, n.end_s, n.pitch) for n in notes], written, sections)
+    rows = tu.section_counts(diffs, [s.name for s in melody.sections])
+
+    at_bar, shift = melody.start_bar, 0.0
+    if notes and min(n.start_beat for n in notes) < 0 and melody.start_bar - 1 in bar_q:
+        at_bar, shift = melody.start_bar - 1, -bar_q[melody.start_bar - 1]
+    midi, cut = [], 0
+    for n in notes:
+        start, end = n.start_beat + shift, n.start_beat + n.duration_beats + shift
+        if end <= 0.0:
+            cut += 1
+            continue
+        start = max(start, 0.0)
+        midi.append({**n.as_midi(), "start_beat": round(start, 4),
+                     "duration_beats": round(max(tu.MIN_BEATS, end - start), 4)})
+    return _SungMelody(notes, diffs, rows, at_bar, midi, cut, bar_q, beats)
+
+
+def _bar_beat(sung: _SungMelody, bar_times: dict[int, dict], time_s: float) -> tuple[int, float]:
+    """REAPER's bar and beat at a project time, as its ruler counts them (beats from 1, in the
+    bar's own beat unit: eighths in 6/8)."""
+    q = float(sung.beats.quarters_at_time(time_s)[0])
+    bars = sorted(sung.bar_q)
+    k = max(0, int(np.searchsorted([sung.bar_q[b] for b in bars], q + 1e-6, side="right")) - 1)
+    bar = bars[k]
+    unit = int((bar_times[bar].get("meter") or [4, 4])[1])
+    return bar, round((q - sung.bar_q[bar]) * unit / 4.0 + 1.0, 2)
+
+
+def _row_out(row: tu.SectionMatch) -> dict:
+    return {"section": row.section, "written_notes": row.written, "same_note": row.same,
+            "changed": row.changed, "semitone_off": row.semitone_off,
+            "octave_off": row.octave_off, "dropped": row.dropped, "added": row.added,
+            "ornaments": row.ornaments, "same_share": round(row.same_share, 2)}
+
+
+def _change_out(sung: _SungMelody, bar_times: dict[int, dict], d: tu.NoteDiff) -> dict:
+    bar, beat = _bar_beat(sung, bar_times, d.start_s)
+    out: dict = {"change": d.kind, "bar": bar, "beat": beat,
+                 "written": tu.note_name(d.written) if d.written is not None else None,
+                 "sung": tu.note_name(d.sung) if d.sung is not None else None}
+    if d.kind == "changed":
+        out["semitones"] = d.interval
+    out["section"] = d.section
+    return out
+
+
+def _new_midi_track(bridge, name: str) -> str:
+    """A new track for sung notes, with ReaSynth so they play when it's unmuted."""
+    guid = str(bridge.call("create_track", name=name)["guid"])
+    bridge.call("add_fx_by_name", track=guid, name=MIDI_SYNTH)
+    return guid
+
+
+def _sung_melody_out(bridge, aligned: _Aligned, *, write: bool) -> None:
+    """``align_vocal_take(midi=True)``: the sung notes and how they differ from the written
+    melody into the result and the pieces JSON (every note and change), and with ``write`` a
+    new muted MIDI track under the aligned vocal."""
+    res, warnings = aligned.result, aligned.result["warnings"]
+    sung = _sung_melody(aligned)
+    times = aligned.bar_times
+    changes = [_change_out(sung, times, d) for d in sung.diffs
+               if d.kind not in ("same", "ornament")]
+    pitches = [n.pitch for n in sung.notes]
+    out: dict = {"notes": len(sung.notes),
+                 "range": ([tu.note_name(min(pitches)), tu.note_name(max(pitches))]
+                           if pitches else None),
+                 "at_bar": sung.at_bar, "changes": changes[:MAX_CHANGES],
+                 "changes_total": len(changes), "imported": False, "track": None,
+                 "track_guid": None, "import_error": None}
+    res["sung_melody"] = out
+    res["sung_vs_written"] = [_row_out(r) for r in sung.rows]
+
+    sidecar = Path(res["pieces_json"])
+    data = json.loads(sidecar.read_text(encoding="utf-8"))
+    data["sung_melody"] = {
+        "at_bar": sung.at_bar,
+        "notes": [{**n.as_midi(), "start_s": n.start_s, "end_s": n.end_s} for n in sung.notes],
+        "changes": changes, "sung_vs_written": res["sung_vs_written"]}
+    sidecar.write_text(json.dumps(data, indent=1), encoding="utf-8")
+
+    if len(changes) > MAX_CHANGES:
+        warnings.append(f"the take differs from the written melody in {len(changes)} places; "
+                        f"the first {MAX_CHANGES} are listed, all are in {sidecar.name}")
+    if sung.cut:
+        warnings.append(f"{sung.cut} sung note(s) before the project's first bar can't go in "
+                        "the MIDI")
+    if not write:
+        return
+    if not sung.midi:
+        warnings.append("no sung notes were found, so no MIDI track was made")
+        return
+    name = f"{aligned.prefix}{Path(res['aligned_wav']).stem}{MIDI_TRACK_SUFFIX}"
+    try:
+        guid = _new_midi_track(bridge, name)
+        out.update(track=name, track_guid=guid)
+        _write_notes(bridge, guid, sung.midi, at_bar=sung.at_bar)
+        bridge.call("set_track_color", track=guid, color=MIDI_COLOUR)
+        bridge.call("set_track_params", track=guid, mute=True)
+    except Exception as exc:  # the notes are in the JSON either way
+        out["import_error"] = str(exc)
+        warnings.append(f"REAPER did not take the sung melody's MIDI ({exc}); every note is in "
+                        f"{sidecar} under sung_melody")
+    else:
+        out["imported"] = True
+
+
+# --------------------------------------------------------------------------- #
 # unpack: a take as tracks the owner can see and edit (2026-10-28)
 # --------------------------------------------------------------------------- #
 
 UNPACK_STEMS = ("drums", "bass", "guitar", "piano", "other")  # beside the vocal, in this order
-UNPACK_COLOURS = {"folder": "#8CE600", "vocal": "#FF2D95", "midi": "#FF5FAF", "raw": "#B6FF00",
+UNPACK_COLOURS = {"folder": "#8CE600", "vocal": "#FF2D95", "midi": MIDI_COLOUR, "raw": "#B6FF00",
                   "drums": "#FFB27A", "bass": "#C4A3FF", "guitar": "#FFD97A",
                   "piano": "#8CC8FF", "other": "#B8F5D8"}
 EFFECT_COLOURS = {"wide": "#FF85C0", "filtered": "#FFE600"}
 OTHER_STEM_COLOUR = "#D0D0D0"
-MIDI_SYNTH = "ReaSynth"  # every REAPER has it, so the sung melody plays when unmuted
-MIDI_CHUNK = 400
 
 StemSeparator = Callable[[Path], tuple[dict[str, Path], str | None]]
 
@@ -747,17 +905,6 @@ def _separate_stems(path: Path) -> tuple[dict[str, Path], str | None]:
     return out, entry.id
 
 
-def _written_by_section(melody: va.Melody) -> list[tuple[str, float, float, int]]:
-    """The written notes as (section, start, end, pitch) in quarters after the first sung bar."""
-    qps = melody.bpm / 60.0
-    out = []
-    for n in melody.notes:
-        sec = next((s.name for s in melody.sections if s.start_s <= n.start_s < s.end_s),
-                   melody.sections[-1].name)
-        out.append((sec, n.start_s * qps, n.end_s * qps, n.pitch))
-    return out
-
-
 def _unpack_take(bridge, sheet: LeadSheet, label: str, track: dict, *,
                  stem_separator: StemSeparator | None, pitch_tracker: PitchTracker | None,
                  warnings: list[str]) -> dict:
@@ -767,8 +914,6 @@ def _unpack_take(bridge, sheet: LeadSheet, label: str, track: dict, *,
     take sits). Then the raw take is renamed, everything but the lined-up vocal is muted, and
     the lot goes in a folder."""
     import soundfile as sf
-
-    from orpheus_mcp.analysis import take_unpack as tu
 
     taken = {t["name"] for t in bridge.call("list_tracks")}
 
@@ -812,25 +957,15 @@ def _unpack_take(bridge, sheet: LeadSheet, label: str, track: dict, *,
         warnings += [f"{label}: {w}" for w in res["warnings"]]
         place("vocal", Path(res["aligned_wav"]), a.start_s)
 
-        notes = tu.sung_notes(a.pitch, va.PITCH_FPS, a.audio, a.sr)
-        q0 = aligned.tmap.quarters_at_time(np.array([a.start_s + n.start_s for n in notes]))
-        q1 = aligned.tmap.quarters_at_time(np.array([a.start_s + n.end_s for n in notes]))
-        midi = [{"pitch": n.pitch, "start_beat": round(float(s), 4),
-                 "duration_beats": round(max(0.05, float(e - s)), 4), "velocity": n.velocity}
-                for n, s, e in zip(notes, q0, q1, strict=True) if s >= 0.0]
+        sung = _sung_melody(aligned)
         if "midi" not in guids:
-            guids["midi"] = bridge.call("create_track", name=names["midi"])["guid"]
-            bridge.call("add_fx_by_name", track=guids["midi"], name=MIDI_SYNTH)
-        for i in range(0, len(midi), MIDI_CHUNK):
-            bridge.call("insert_midi_notes", track=guids["midi"], notes=midi[i:i + MIDI_CHUNK],
-                        at_bar=aligned.melody.start_bar)
-        sung = [(float(m["start_beat"]), float(m["start_beat"] + m["duration_beats"]),
-                 int(m["pitch"])) for m in midi]
-        for row in tu.compare_to_written(sung, _written_by_section(aligned.melody)):
-            compare.append({"section": row.section, "written_notes": row.written,
-                            "same_note": row.same, "semitone_off": row.semitone_off,
-                            "octave_off": row.octave_off, "not_sung": row.not_sung,
-                            "same_share": round(row.same_share, 2)})
+            guids["midi"] = _new_midi_track(bridge, names["midi"])
+        if sung.midi:
+            _write_notes(bridge, guids["midi"], sung.midi, at_bar=sung.at_bar)
+        if sung.cut:
+            warnings.append(f"{label}: {sung.cut} sung note(s) before the project's first bar "
+                            "can't go in the MIDI")
+        compare += [_row_out(row) for row in sung.rows]
 
         for fx in tu.voice_effects(a.audio, a.sr, a.pitch, va.PITCH_FPS):
             s0, s1 = a.start_s + fx.start_s, a.start_s + fx.end_s
@@ -855,7 +990,7 @@ def _unpack_take(bridge, sheet: LeadSheet, label: str, track: dict, *,
         parts.append({"sections": part["sections"], "aligned_wav": res["aligned_wav"],
                       "pieces": res["pieces"], "left_out": res["left_out"],
                       "drift_before": res["drift_before"], "drift_after": res["drift_after"],
-                      "sung_notes": len(midi)})
+                      "sung_notes": len(sung.midi)})
 
     guids["raw"] = track["track_guid"]
     bridge.call("set_track_params", track=guids["raw"], name=names["raw"])
@@ -926,8 +1061,6 @@ def resing_section_impl(
     take as sung, one continuation render, its vocal lined up, the splice into
     ``vocal_track``'s item (one undo step), and the sung MIDI updated for the section."""
     import soundfile as sf
-
-    from orpheus_mcp.analysis import take_unpack as tu
 
     path = Path(take)
     meta = _sketch_meta(path)
@@ -1048,31 +1181,23 @@ def resing_section_impl(
         params["length_s"] = len(spliced) / old_sr - item.get("start_offset_s", 0.0)
     swapped = bridge.call("replace_item_source", **params)
 
-    a = new.alignment
-    notes = tu.sung_notes(a.pitch, va.PITCH_FPS, a.audio, a.sr)
-    q0 = new.tmap.quarters_at_time(np.array([a.start_s + n.start_s for n in notes]))
-    q1 = new.tmap.quarters_at_time(np.array([a.start_s + n.end_s for n in notes]))
-    qa, qb = (float(x) for x in new.tmap.quarters_at_time(np.array([cut_a, cut_b])))
-    mine = [(float(s), float(e), n) for n, s, e in zip(notes, q0, q1, strict=True)
-            if qa <= s < qb]
-    written = [w for w in _written_by_section(new.melody) if w[0] == target]
-    rows = tu.compare_to_written([(s, e, n.pitch) for s, e, n in mine], written)
+    # the sung melody between the cuts, on REAPER's own quarter notes (as the unpack writes it)
+    sang = _sung_melody(new)
+    qa, qb = (float(x) for x in sang.beats.quarters_at_time(np.array([cut_a, cut_b])))
+    mine = [n for n in sang.notes if cut_a <= n.start_s < cut_b]
+    rows = tu.section_counts([d for d in sang.diffs if d.section == target], [target])
     midi_written = None
     if midi_track:
-        origin = float(bridge.call("get_bar_time", bar=new.melody.start_bar)["qn"])
+        origin = float(new.bar_times[new.melody.start_bar]["qn"])
         old_notes = bridge.call("get_track_midi", track=midi_track).get("notes") or []
         keep = [{"pitch": int(n["pitch"]), "start_beat": float(n["start_beat"]),
                  "duration_beats": float(n["duration_beats"]),
                  "velocity": int(n.get("velocity") or 90)} for n in old_notes
                 if not origin + qa <= float(n["start_beat"]) < origin + qb]
-        add = [{"pitch": n.pitch, "start_beat": round(origin + s, 4),
-                "duration_beats": round(max(0.05, e - s), 4), "velocity": n.velocity}
-               for s, e, n in mine]
+        add = [{**n.as_midi(), "start_beat": round(origin + n.start_beat, 4)} for n in mine]
         bridge.call("clear_track_midi", track=midi_track)
-        allnotes = sorted(keep + add, key=lambda x: x["start_beat"])
-        for i in range(0, len(allnotes), MIDI_CHUNK):
-            bridge.call("insert_midi_notes", track=midi_track,
-                        notes=allnotes[i:i + MIDI_CHUNK], at_bar=1)
+        _write_notes(bridge, midi_track, sorted(keep + add, key=lambda x: x["start_beat"]),
+                     at_bar=1)
         midi_written = len(add)
 
     return {
@@ -1084,10 +1209,7 @@ def resing_section_impl(
         "splice": {"track": vocal_track, "file": str(out_wav), "old_file": swapped["old_file"],
                    "cut_s": [cut_a, cut_b],
                    "cut_bars": [new.tmap.bar_at(cut_a), new.tmap.bar_at(cut_b)]},
-        "sung_vs_written": [{"section": r.section, "written_notes": r.written,
-                             "same_note": r.same, "semitone_off": r.semitone_off,
-                             "octave_off": r.octave_off, "not_sung": r.not_sung,
-                             "same_share": round(r.same_share, 2)} for r in rows],
+        "sung_vs_written": [_row_out(r) for r in rows],
         "drift_after": new.result["drift_after"], "midi_notes_written": midi_written,
         "warnings": warnings,
     }
@@ -1239,6 +1361,7 @@ def _register_align(mcp: FastMCP) -> None:
         score_bpm: Annotated[float, Field(gt=0, le=960)] | None = None,
         keep_unwritten: bool = False,
         import_to_reaper: bool = False,
+        midi: bool = False,
     ) -> dict:
         """Put a sung take of a lead sheet on REAPER's bars, phrase by phrase. YuE2 doesn't
         hold its score's tempo (often about 3% fast, seconds off by the end of a song, and not
@@ -1266,11 +1389,24 @@ def _register_align(mcp: FastMCP) -> None:
         at which bars), ``drift_after`` (8 s windows of the aligned vocal against the melody:
         worst lag and where; about +-0.1 s is typical), and the median move per section.
 
+        ``midi=True`` also reads the notes the lined-up take actually sang (a singer or YuE2
+        sometimes changes the tune) and compares them with the written melody note by note:
+        ``sung_vs_written`` per section (same note, changed (a semitone or an octave off among
+        them), dropped: written but not sung, added: sung but not written, and ornaments:
+        scoops, glides, fall-offs) and ``sung_melody.changes``, each changed, dropped or added
+        note with REAPER's bar and beat and the written and sung note names (the first 50; the
+        JSON has every note and change). A note sung up to 0.15 s early or late is the same
+        note. With
+        ``import_to_reaper`` the notes also go on a NEW MIDI track '<aligned file> · sung
+        melody (MIDI)' under the vocal, on REAPER's bars and beats, muted, with ReaSynth so it
+        plays when unmuted. Tell the user the changes by bar.
+
         Needs REAPER open: it reads bar times (read-only). Only ``import_to_reaper=True``
         changes the project: the aligned vocal goes on a NEW track at ``start_s``, one undo
-        step; ask the user first. Pitch tracking takes about a minute for a 4-minute take,
-        plus separation for a sketch."""
+        step, and with ``midi`` the sung melody on a second new track; ask the user first.
+        Pitch tracking takes about a minute for a 4-minute take, plus separation for a
+        sketch."""
         return align_vocal_take_impl(
             BridgeClient(), file, lead_sheet, lead_sheet_path=lead_sheet_path,
             sections=sections, vocal_stem=vocal_stem, separate=separate, score_bpm=score_bpm,
-            keep_unwritten=keep_unwritten, import_to_reaper=import_to_reaper)
+            keep_unwritten=keep_unwritten, import_to_reaper=import_to_reaper, midi=midi)

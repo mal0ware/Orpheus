@@ -72,6 +72,20 @@ def sing(melody: va.Melody, *, speed: float = 1.03, lead_s: float = 0.0,
     return render(sung, written, extra, sr=sr)
 
 
+def sing_changed(melody: va.Melody, *, speed: float = 1.0, lead_s: float = 0.0,
+                 change: dict[int, int] | None = None, drop: tuple[int, ...] = (),
+                 add: tuple[tuple[float, float, int], ...] = (), sr: int = SR) -> Take:
+    """The melody sung as ``sing`` does, with its tune changed: ``change`` maps a written
+    note's index to the pitch sung instead, notes in ``drop`` aren't sung, and ``add`` notes
+    (score seconds) are sung as well."""
+    change = change or {}
+    kept = [(i, n) for i, n in enumerate(melody.notes) if i not in drop]
+    sung = [(lead_s + n.start_s / speed, lead_s + n.end_s / speed, change.get(i, n.pitch))
+            for i, n in kept]
+    extra = tuple((lead_s + a / speed, lead_s + e / speed, p) for a, e, p in add)
+    return render(sung, [n for _i, n in kept], extra, sr=sr)
+
+
 def render(sung: list[tuple[float, float, int]], written: list[va.WrittenNote],
            extra: tuple[tuple[float, float, int], ...] = (), *, sr: int = SR) -> Take:
     """``sung`` (the written notes, in order, where they are sung) and ``extra`` notes as sine
