@@ -872,6 +872,18 @@ local function set_render_target(out_dir, basename)
   reaper.GetSetProjectInfo(0, "RENDER_ADDTOPROJ", 0, true)   -- do NOT import the result into the project
 end
 
+-- An existing file at the render target makes REAPER ask before overwriting (a modal dialog
+-- that stalls the bridge) or write "<name>-001.wav" while we read the old file (live, REAPER
+-- 7.83, 2026-10-28: a silent old render was checked instead of the new one). So the old file
+-- goes first; if it can't be removed, the render is refused rather than half-done.
+local function clear_render_target(path)
+  local f = io.open(path, "rb")
+  if not f then return end
+  f:close()
+  local ok, why = os.remove(path)
+  if not ok then error("render target exists and can't be replaced: " .. tostring(why), 0) end
+end
+
 -- Step 7: the render must have produced a real, non-silent file. Digital silence
 -- (all-zero samples) is the tell-tale of a render that captured nothing — the exact
 -- symptom of a botched solo/routing setup, which is why §15.2 demands this assertion.
@@ -929,8 +941,9 @@ HANDLERS.render_track_region = function(p)
     reaper.GetSet_LoopTimeRange(true, false, p.start_s, p.end_s, false)  -- step 5 (seconds; caller converted via project tempo map)
     set_render_target(p.out_dir, p.basename)                        -- step 6: RENDER_FILE=dir, RENDER_PATTERN=basename,
                                                                     --   WAV 32f, RENDER_SRATE=project, source=master, bounds=time sel
-    reaper.Main_OnCommand(42230, 0)                                 -- step 6: render using most recent settings (NEVER 40015)
     local path = p.out_dir .. "/" .. p.basename .. ".wav"
+    clear_render_target(path)                                       -- never let REAPER prompt or write "-001"
+    reaper.Main_OnCommand(42230, 0)                                 -- step 6: render using most recent settings (NEVER 40015)
     assert_rendered_nonsilent(path)                                 -- step 7: exists, non-empty, not digital silence
     restore_render_state(snap)                                      -- step 8
     return { path = path, start_s = p.start_s, end_s = p.end_s, sr = get_project_srate() }
@@ -978,8 +991,9 @@ HANDLERS.render_mix_region = function(p)
     set_master_fx_bypass(p.master_fx == false)
     reaper.GetSet_LoopTimeRange(true, false, p.start_s, p.end_s, false)
     set_render_target(p.out_dir, p.basename)
-    reaper.Main_OnCommand(42230, 0)   -- render using most recent settings (NEVER 40015)
     local path = p.out_dir .. "/" .. p.basename .. ".wav"
+    clear_render_target(path)
+    reaper.Main_OnCommand(42230, 0)   -- render using most recent settings (NEVER 40015)
     assert_rendered_nonsilent(path)
     restore_render_state(snap)
     return { path = path, start_s = p.start_s, end_s = p.end_s, sr = get_project_srate(),

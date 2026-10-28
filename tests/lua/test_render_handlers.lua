@@ -151,6 +151,9 @@ reaper = {
         for _, tr in ipairs(proj.tracks) do if tr.has_items then target = tr end end
       end
       local path = (proj.render.RENDER_FILE or TMP) .. "/" .. (proj.render.RENDER_PATTERN or "out") .. ".wav"
+      -- like REAPER: never overwrite an existing render, write "<name>-001.wav" instead
+      local existing = io.open(path, "rb")
+      if existing then existing:close(); path = path:gsub("%.wav$", "-001.wav") end
       if proj.use_ext_header then
         write_fake_wav_ext(path, target ~= nil and target.has_items)
       else
@@ -315,6 +318,17 @@ proj.play_state = 1
 eq(call("render_mix_region", { start_s = 0, end_s = 1, out_dir = TMP, basename = "x" }).ok, false,
   "a mix render is refused while playing")
 proj.play_state = 0
+
+-- 7. An old file at the target (here a SILENT one) is removed first, so the check reads the new
+--    render, not the old file (live 2026-10-28: REAPER wrote "-001" and the old silence passed).
+local stale = "stale_" .. tostring(os.time())
+write_fake_wav(TMP .. "/" .. stale .. ".wav", false)
+local fresh = call("render_mix_region", { start_s = 0, end_s = 1, out_dir = TMP, basename = stale })
+eq(fresh.ok, true, "a render over an old file ok: " .. tostring(fresh.error))
+local g = io.open(TMP .. "/" .. stale .. "-001.wav", "rb")
+eq(g, nil, "no '-001' copy: the old file was replaced")
+if g then g:close() end
+os.remove(TMP .. "/" .. stale .. ".wav")
 
 print(string.format("lua render handlers: %d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)
