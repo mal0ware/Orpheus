@@ -147,6 +147,9 @@ reaper = {
       -- The soloed track drives the mix; a track with items renders audio, an empty one silence.
       local target
       for _, tr in ipairs(proj.tracks) do if tr.i_solo == 2 then target = tr end end
+      if not target then   -- nothing soloed: the whole mix plays (any track with items)
+        for _, tr in ipairs(proj.tracks) do if tr.has_items then target = tr end end
+      end
       local path = (proj.render.RENDER_FILE or TMP) .. "/" .. (proj.render.RENDER_PATTERN or "out") .. ".wav"
       if proj.use_ext_header then
         write_fake_wav_ext(path, target ~= nil and target.has_items)
