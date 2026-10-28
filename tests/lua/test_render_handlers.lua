@@ -305,12 +305,12 @@ eq(proj.time_sel_s, 3.0, "restore after a mix render: time selection")
 local m2 = call("render_mix_region", { start_s = 2.0, end_s = 6.0, out_dir = TMP,
   basename = mb .. "_dry", master_fx = false })
 eq(m2.ok, true, "render_mix_region without the master chain ok")
+eq(proj.render_time_master_fxen, 0, "render-time: master FX bypassed when asked")
+eq(proj.master.i_fxen, 1, "master FX re-enabled afterwards")
 local m3 = call("render_mix_region", { start_s = 2.0, end_s = 6.0, out_dir = TMP,
   basename = mb .. "_solo", respect_solos = true })
 eq(m3.ok, true, "a mix render that respects solos ok")
 eq(proj.render_time_solos[2], 2, "respect_solos: track 2's solo kept during the render")
-eq(proj.render_time_master_fxen, 0, "render-time: master FX bypassed when asked")
-eq(proj.master.i_fxen, 1, "master FX re-enabled afterwards")
 proj.play_state = 1
 eq(call("render_mix_region", { start_s = 0, end_s = 1, out_dir = TMP, basename = "x" }).ok, false,
   "a mix render is refused while playing")
