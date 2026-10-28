@@ -227,6 +227,25 @@ track); a take whose tune YuE2 wrote (`compose_melody`) is left as rendered.
 Tracks have names that say what they are, so `set_track_params` can rename, colour (`color`,
 "#RRGGBB") and mute (`mute`) a track, and `group_tracks` puts tracks in a folder.
 
+**Changing a section's lyrics.** Two steps, so a rewrite costs a section, not a song:
+
+1. `fit_lyrics(lead_sheet, section, lyrics)` checks the new lines against the section's melody
+   before anything renders: each line's syllables against the notes its old line had (words the
+   sheet already splits are counted its way, others by spelling rules and listed as guessed),
+   and whether lines that rhymed still do (`rhyme`, `near` or `no`, a hint for your ear). A line
+   a syllable long or short gets a proposal: its longest note split in two, or two short
+   neighbours merged, never its last note (the rhyme). It changes nothing; the proposal goes into
+   the sheet only with your yes.
+2. `resing_section(lead_sheet, section, take, vocal_track, midi_track)` re-sings just that
+   section. YuE2 continues the take from just before the section, from the take's own codes, so
+   it stays in that take's voice and sound, and sings the section's new words. The new vocal is
+   separated, lined up on the bars and spliced into the vocal track's item at the quietest moment
+   near each edge, with 30 ms crossfades. The splice is one undo step and keeps the track's
+   effects and fader; the sung-melody MIDI is updated for the section. A section whose syllables
+   don't spell its lyrics is refused before the GPU runs. If it's the first section the take
+   sang, there's nothing to continue from, so it's sung fresh with the take's seeds and the voice
+   may differ (it says so). Live, re-singing Chorus 1 after the pre-chorus took 44 s.
+
 **Lining a take up with the bars.** YuE2 doesn't keep its score's tempo. Take 8602 of "Attention,
 Please" sang at about 88.8 BPM against the score's 86, got 4.2 s ahead by the bridge, fell behind,
 then caught up. One offset can't place a take like that. `align_vocal_take` takes a sketch WAV

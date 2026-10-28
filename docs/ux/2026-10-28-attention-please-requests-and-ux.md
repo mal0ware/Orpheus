@@ -98,7 +98,7 @@ entries) and in the song folder's sheet (`Attention, Please - song doc (paste in
 
 ### First: unpack, keep, re-sing a part
 
-1. **One call that sings and unpacks a take.** `render_sketch` (with `align_vocal_take`, now on
+1. **Done (ef4af9c): one call that sings and unpacks a take.** `render_sketch` (with `align_vocal_take`, now on
    branch `claude/elated-maxwell-7f6f61`) should, by default, leave the take as: the vocal lined
    up on the bars (audible); stems in YuE2's timing; the sung melody as MIDI; markers where YuE2's
    voice effects change; words over empty sections silenced; all named, coloured and grouped in a
@@ -110,7 +110,7 @@ entries) and in the song folder's sheet (`Attention, Please - song doc (paste in
 3. **"Keep this."** Lift a moment from a take into the sheet: the sung notes, the chords YuE2
    played, or a groove, for a bar range (`adopt_from_take`). Done by hand for the Db on "nev-"
    (#27) and for the 8601 beat (#18).
-4. **Re-sing one section.** Change a section's words, check syllables and the rhyme's beat against
+4. **Done (8b66e94): re-sing one section** (`fit_lyrics`, then `resing_section`, continuing the take from its own codes). Change a section's words, check syllables and the rhyme's beat against
    the melody before rendering, re-sing just that section in the same voice (YuE2's replay or a
    fixed seed), line it up and splice it in at phrase boundaries. Turns the rewrite loop from a
    whole-song job into a section-sized one.

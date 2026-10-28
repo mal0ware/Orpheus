@@ -61,6 +61,37 @@ stretched, silence stays digital silence, and pYIN itself runs on a sung verse.
 
 ---
 
+## 2026-10-28 — Re-sing one section (UX improvement 4)
+
+The owner picked the re-sing next: lyrics will change a lot, and a whole-song re-sing costs four
+minutes and may come back in another voice.
+
+- **Same voice: yue2.cpp's continuation.** A request's `source_tokens` + `source_start`/
+  `source_end` (seconds of a source take) makes YuE2 open with that stretch of the take and write
+  on from there. The take's replay JSON already holds its codes. `build_request` passes them.
+- **`notation/lyric_fit.py`** (pure): syllables (the sheet's own words as it splits them, others
+  by spelling rules: 188 of 190 of the song's words right by rule alone), a spelling-based rhyme
+  key (every rhyme pair in "Attention, Please" read right: eight/rotate, window/low, flowers/hour,
+  break/make, near rhymes crowd/around, fine/time, isn't/listen, breath/left), the old lines'
+  rhyme pairs (true rhymes claimed first), and a fit that splits the longest or merges the two
+  shortest notes of a line, never its rhyme note. Tool: `fit_lyrics` (read-only).
+- **`resing_section`**: refuses a section whose syllables don't spell its lyrics (before any
+  render); finds where the section starts in the take as sung (the aligned JSON's warp beside the
+  take, or aligns it), continues from 0.15 s of score before the section, aligns the new render,
+  splices with `take_unpack.splice` (quietest 20 ms within 0.6 s outside / 0.4 s inside each
+  edge, 30 ms equal-power crossfades; a last section extends the item), swaps the vocal item's
+  audio (bridge `get_track_items`, `replace_item_source`: one undo block, the track's effects and
+  fader kept), and rewrites the sung MIDI inside the cut. The first section the take sang has
+  nothing to continue from: sung fresh with the take's seeds, and it says the voice may differ.
+- **Live** (scratch tab `Orpheus scratch\resing check.rpp`): Pre-Chorus 1 + Chorus 1 sung (seed
+  8602) and unpacked in 41 s; chorus line 3 rewritten "you never have to say hello" (12 syllables
+  for 11 notes: fit split a dotted-quarter G3); Chorus 1 re-sung in 44 s continuing from 16.6 s of
+  the take; transcription of the render: "you never have to say hello"; cuts at 51.8 s and 74.8 s
+  (the chorus's edges), 84% of its notes as written, worst window 0.02 s off after lining up,
+  49 MIDI notes rewritten. Not yet heard: whether the voice is the same to the ear.
+
+---
+
 ## 2026-10-28 — render_sketch unpacks every take (UX improvement 1)
 
 The owner picked the first improvement from `docs/ux/2026-10-28-attention-please-requests-and-ux.md`:
