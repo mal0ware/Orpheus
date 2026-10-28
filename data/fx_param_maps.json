@@ -16,7 +16,7 @@
     "notes": "Single-band stock compressor. LIVE 7.78: Threshold(0)/Ratio(1)/Attack(2)/Release(3) confirmed EXACTLY as mapped -- the review's suspected thr/attack/release/ratio ordering was wrong. 'makeup_gain' repointed to idx 11 'Wet' (the output gain; idx 4 is 'Pre-comp', not makeup); its dB range/taper is approximate (index verified).",
     "params": {
       "threshold": {"index": 0, "unit": "db", "min": -60.0, "max": 12.0, "to_normalized": "linear", "live_verified": true},
-      "ratio": {"index": 1, "unit": "ratio", "min": 1.0, "max": 20.0, "to_normalized": "linear", "live_verified": true},
+      "ratio": {"dial": true, "index": 1, "unit": "ratio", "min": 1.0, "max": 20.0, "to_normalized": "linear", "live_verified": true},
       "attack": {"index": 2, "unit": "ms", "min": 0.01, "max": 500.0, "to_normalized": "linear", "live_verified": true},
       "release": {"index": 3, "unit": "ms", "min": 10.0, "max": 5000.0, "to_normalized": "linear", "live_verified": true},
       "makeup_gain": {"index": 11, "unit": "db", "min": -24.0, "max": 12.0, "to_normalized": "linear", "live_verified": true}
@@ -42,7 +42,7 @@
     "params": {
       "band_top_freq": {"index": 0, "unit": "hz", "min": 20.0, "max": 20000.0, "to_normalized": "log", "live_verified": true},
       "threshold": {"index": 2, "unit": "db", "min": -60.0, "max": 12.0, "to_normalized": "linear", "live_verified": true},
-      "ratio": {"index": 3, "unit": "ratio", "min": 1.0, "max": 20.0, "to_normalized": "linear", "live_verified": true},
+      "ratio": {"dial": true, "index": 3, "unit": "ratio", "min": 1.0, "max": 20.0, "to_normalized": "linear", "live_verified": true},
       "attack": {"index": 5, "unit": "ms", "min": 0.01, "max": 500.0, "to_normalized": "linear", "live_verified": true},
       "release": {"index": 6, "unit": "ms", "min": 10.0, "max": 5000.0, "to_normalized": "linear", "live_verified": true},
       "gain": {"index": 8, "unit": "db", "min": -24.0, "max": 24.0, "to_normalized": "linear", "live_verified": true}

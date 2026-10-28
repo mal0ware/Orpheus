@@ -400,3 +400,19 @@ def test_a_value_the_plugin_cannot_reach_is_reported(project, tmp_path):
                                    "pa_announcement")   # feedback -30 dB, below this -6 floor
     miss = [r for r in got["not_applied"] if r.get("param") == "feedback"]
     assert miss and "nearest it would go" in miss[0]["reason"]
+
+
+def test_a_compressor_ratio_is_dialed_in_against_its_display(project, tmp_path):
+    """Live 2026-10-28: ReaComp's ratio slider isn't linear, so the linear 1..20 map put the
+    intimate_vocal compressor at 11.4:1 for 3:1. Ratios marked "dial" are set by the display."""
+    def show(fx, index, n):
+        if fx == "ReaComp" and index == 1:
+            return f"{1 + 19 * n ** 0.25:.1f}"   # a non-linear taper, like REAPER's
+        return None
+
+    with FakeReaperBridge(tmp_path / "rc", _displaying(project, show)):
+        got = recipes.apply_recipe(BridgeClient(bridge_dir=tmp_path / "rc"), "Announcer",
+                                   "intimate_vocal")
+    comp = next(e for e in got["effects"] if e["fx"] == "ReaComp")
+    ratio = next(p for p in comp["params"] if p["param"] == "ratio")
+    assert ratio["matched"] and abs(float(ratio["shown"]) - 3.0) <= 0.1

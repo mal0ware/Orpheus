@@ -60,7 +60,7 @@ def dial_in(bridge, track: str, fx_index: int, param_index: int, target: float, 
     ``first`` guess, read the display back, and bisect the normalized value when it's off.
     Returns (normalized, shown text, matched). A plug-in that shows no number (or REAPER builds
     without formatted values) keeps the map's guess, unmatched."""
-    tol = max(DIAL_UNITS[unit], abs(target) * 0.01)
+    tol = max(DIAL_UNITS.get(unit, 0.05), abs(target) * 0.02)
 
     def at(n: float) -> tuple[float | None, str | None]:
         bridge.call("set_fx_param", track=track, fx_index=fx_index, param_index=param_index,
@@ -246,8 +246,9 @@ def apply_recipe(
             normalized = to_normalized(float(value), pe)
             unit = str(pe.get("unit") or "")
             shown, matched = None, False
+            dial = unit in DIAL_UNITS or bool(pe.get("dial"))
             try:
-                if unit in DIAL_UNITS:
+                if dial:
                     normalized, shown, matched = dial_in(bridge, track, index, int(pe["index"]),
                                                          float(value), unit, normalized)
                 else:
@@ -262,7 +263,7 @@ def apply_recipe(
                                   "shown": shown, "matched": matched,
                                   "live_verified": matched or bool(pe.get("live_verified",
                                                                           False))})
-            if unit in DIAL_UNITS and shown is not None and not matched:
+            if dial and shown is not None and not matched:
                 not_applied.append({"fx": fx, "param": param, "value": value,
                                     "reason": f"REAPER shows {shown!r}: the nearest it would go"})
 
