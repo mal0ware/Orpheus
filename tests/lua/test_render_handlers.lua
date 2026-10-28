@@ -196,6 +196,14 @@ ok(r.result.path:sub(-4) == ".wav", "result path is a .wav")
 ok(has_command(42230), "Main_OnCommand(42230) dispatched")
 ok(not has_command(40015), "40015 was NEVER dispatched")
 
+-- 1a'. every item is brought online (40101) before the render action: REAPER takes media
+--      offline while a project is open, and a render would leave that track out.
+local function index_of(id)
+  for i, c in ipairs(proj.commands) do if c == id then return i end end
+  return nil
+end
+ok(index_of(40101) and index_of(40101) < index_of(42230), "media set online before 42230")
+
 -- 1b. During the render the solos were cleared everywhere and SIP (=2) applied to the
 --     target only; the master FX chain was bypassed (I_FXEN=0).
 eq(proj.render_time_solos[1], 2, "render-time: target (track 1) is SIP=2")
@@ -297,8 +305,11 @@ eq(proj.time_sel_e, pre_time_sel_e, "unresolved track: time selection end untouc
 --    and everything is restored afterwards.
 proj.use_ext_header = false
 local mb = "mix_ok_" .. tostring(os.time())
+proj.commands = {}
 local m = call("render_mix_region", { start_s = 2.0, end_s = 6.0, out_dir = TMP, basename = mb })
 eq(m.ok, true, "render_mix_region ok: " .. tostring(m.error))
+ok(index_of(40101) and index_of(40101) < index_of(42230),
+   "mix render: media set online before 42230")
 eq(m.result.master_fx, true, "master chain on by default")
 eq(proj.render_time_master_fxen, 1, "render-time: master FX ON (the mastering is in the file)")
 eq(proj.render_time_solos[1], 0, "render-time: track 1 unsoloed")

@@ -57,6 +57,20 @@ the sheet; the bridge is looser (50-67%). YuE2 also ad-libbed over the PA Hold (
   lime, v1 leftovers slate grey). The owner also asked for the whole song documented as a sheet
   to paste into Google Sheets: `Attention, Please - song doc (paste into Sheets).tsv` in the song
   folder, built from the lead sheet, REAPER's bar times and the live tracks.
+- **A mix render could leave out an offline track.** REAPER took the Lead Vocal's media offline
+  mid-session (the second time that day); its own render came out silent, but the mix render was
+  loud enough to pass the silence check, just without its vocal (chorus 1 at -15.3 LUFS instead of
+  -13.0). Both render handlers now set all media online (action 40101) before rendering.
+
+**What's inside YuE2's WAV.** The owner pointed out that a sketch is one stereo file, so its
+effects and parts can't be seen. Take 2 split with BS-Roformer-SW (one 42 s pass, all six stems)
+onto silent, pastel-coloured "Take 2 stem" tracks in YuE2's own timing: vocals (94% of the song),
+piano (86%), bass (59%), other (42%), and no drums or guitar at all (peaks -48 / -46 dBFS, so
+those two are labelled empty). The sung line, from the lined-up Lead Vocal, is 624 MIDI notes on
+"Take 2 sung melody (MIDI)". Against the 559 written notes it's the same note 90% of the time in
+the outro, 84-88% in chorus 2 and the final chorus, 68-79% in verses and pre-choruses, and 50% in
+the bridge, where YuE2 rewrote the most; the breathy falsetto tags don't track. Both tables are in
+the song doc. Mix v2 is unchanged (chorus 1 re-rendered at -13.0 LUFS, same spectrum).
 - **The default separator could be a dereverb model.** `_SEPARATOR_TASKS` included `dereverb`;
   with the GPU busy (ASR in the same process) the 7 GB vocal model was filtered out and the rank-1
   5 GB `dereverb/anvuew` got a mix, writing `(reverb)`/`(noreverb)` and no vocals. Dereverb

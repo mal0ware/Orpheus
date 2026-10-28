@@ -954,6 +954,7 @@ HANDLERS.render_track_region = function(p)
                                                                     --   WAV 32f, RENDER_SRATE=project, source=master, bounds=time sel
     local path = p.out_dir .. "/" .. p.basename .. ".wav"
     clear_render_target(path)                                       -- never let REAPER prompt or write "-001"
+    reaper.Main_OnCommand(40101, 0)                                 -- all media online (see render_mix_region)
     reaper.Main_OnCommand(42230, 0)                                 -- step 6: render using most recent settings (NEVER 40015)
     assert_rendered_nonsilent(path)                                 -- step 7: exists, non-empty, not digital silence
     restore_render_state(snap)                                      -- step 8
@@ -1004,6 +1005,10 @@ HANDLERS.render_mix_region = function(p)
     set_render_target(p.out_dir, p.basename)
     local path = p.out_dir .. "/" .. p.basename .. ".wav"
     clear_render_target(path)
+    -- All media online first ("Item: Set all media online"): REAPER takes items offline while
+    -- the project is open (live, 2026-10-28, twice: the Lead Vocal went offline and a mix render
+    -- came out without it, loud enough that the silence check couldn't notice).
+    reaper.Main_OnCommand(40101, 0)
     reaper.Main_OnCommand(42230, 0)   -- render using most recent settings (NEVER 40015)
     assert_rendered_nonsilent(path)
     restore_render_state(snap)
