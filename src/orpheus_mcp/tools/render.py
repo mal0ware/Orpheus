@@ -41,6 +41,9 @@ def _basename_for(track: str, start_s: float, end_s: float) -> str:
     return f"region_{safe}_{round(start_s * 1000)}-{round(end_s * 1000)}"
 
 
+_RENDER = {"destructiveHint": True}
+
+
 def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:
     @mcp.tool(annotations={"destructiveHint": True})
     def render_track_region(
@@ -86,6 +89,31 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:
             "end_s": result.get("end_s", end_s),
             "sr": result.get("sr"),
         }
+
+    @mcp.tool(annotations=_RENDER)
+    def render_mix_region(
+        start_s: Annotated[float, Field(ge=0)],
+        end_s: Annotated[float, Field(gt=0)],
+        master_fx: bool = True,
+    ) -> dict:
+        """Bounce the WHOLE MIX's [start_s, end_s) region to a 32-bit-float WAV, as you'd hear
+        it: every track, with the owner's own mutes and solos, and the master chain ON (so the
+        mastering is in the file) unless ``master_fx`` is False. Same safety as
+        render_track_region: refuses while playing, restores every render setting and the time
+        selection, and raises if the result is digital silence. Measure it with characterize
+        (loudness, spectrum, dynamics). Returns ``{path, start_s, end_s, sr, master_fx}``."""
+        if end_s <= start_s:
+            raise ValueError(f"end_s ({end_s}) must be greater than start_s ({start_s})")
+        out_dir = _renders_dir()
+        tag = "master" if master_fx else "premaster"
+        basename = f"mix_{tag}_{round(start_s * 1000)}-{round(end_s * 1000)}"
+        wait_s = max(DEFAULT_TIMEOUT_S, 15.0 + 3.0 * (end_s - start_s))
+        result = BridgeClient(timeout_s=wait_s).call(
+            "render_mix_region", start_s=start_s, end_s=end_s, master_fx=master_fx,
+            out_dir=str(out_dir), basename=basename)
+        return {"path": result.get("path"), "start_s": result.get("start_s", start_s),
+                "end_s": result.get("end_s", end_s), "sr": result.get("sr"),
+                "master_fx": bool(result.get("master_fx", master_fx))}
 
     if not include_stubs:
         return  # every tool below is a stub - see the registry honesty rule

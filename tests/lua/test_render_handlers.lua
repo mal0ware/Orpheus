@@ -285,5 +285,28 @@ eq(proj.render.RENDER_FILE, pre_render_file, "unresolved track: RENDER_FILE unto
 eq(proj.time_sel_s, pre_time_sel_s, "unresolved track: time selection start untouched")
 eq(proj.time_sel_e, pre_time_sel_e, "unresolved track: time selection end untouched")
 
+-- 6. render_mix_region: the mix as heard. Solos and mutes are left as the owner has them (here
+--    track 2's SIP solo drives the stub's mix), the master chain stays ON unless master_fx=false,
+--    and everything is restored afterwards.
+proj.use_ext_header = false
+local mb = "mix_ok_" .. tostring(os.time())
+local m = call("render_mix_region", { start_s = 2.0, end_s = 6.0, out_dir = TMP, basename = mb })
+eq(m.ok, true, "render_mix_region ok: " .. tostring(m.error))
+eq(m.result.master_fx, true, "master chain on by default")
+eq(proj.render_time_master_fxen, 1, "render-time: master FX ON (the mastering is in the file)")
+eq(proj.render_time_solos[1], 0, "render-time: track 1's solo untouched")
+eq(proj.render_time_solos[2], 2, "render-time: track 2's own solo untouched")
+eq(proj.render.RENDER_SETTINGS, 3, "restore after a mix render: RENDER_SETTINGS")
+eq(proj.time_sel_s, 3.0, "restore after a mix render: time selection")
+local m2 = call("render_mix_region", { start_s = 2.0, end_s = 6.0, out_dir = TMP,
+  basename = mb .. "_dry", master_fx = false })
+eq(m2.ok, true, "render_mix_region without the master chain ok")
+eq(proj.render_time_master_fxen, 0, "render-time: master FX bypassed when asked")
+eq(proj.master.i_fxen, 1, "master FX re-enabled afterwards")
+proj.play_state = 1
+eq(call("render_mix_region", { start_s = 0, end_s = 1, out_dir = TMP, basename = "x" }).ok, false,
+  "a mix render is refused while playing")
+proj.play_state = 0
+
 print(string.format("lua render handlers: %d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)

@@ -157,6 +157,7 @@ class FakeReaperProject:
     # TIME, as REAPER does (live, 7.83, 2026-10-27: 92 -> 70 BPM over 8 QN took 5.926 s).
     tempo_changes: list[tuple[int, float, bool]] = field(default_factory=list)
     tempo_ramp: bool = False
+    master: FakeTrack = field(default_factory=lambda: FakeTrack(guid="{MASTER}", name="MASTER"))
     # REAPER-sync identity + transport (get_project_timeline / get_project_snapshot).
     # state_change_count mirrors GetProjectStateChangeCount: every non-read handler bumps it.
     name: str = ""
@@ -191,6 +192,8 @@ class FakeReaperProject:
 
     def resolve_track(self, ref: str) -> FakeTrack:
         ref = str(ref)
+        if ref.lower() == "master":  # REAPER's master track, as the bridge resolves it
+            return self.master
         if ref.startswith("{"):
             for tr in self.tracks:
                 if tr.guid == ref:
@@ -1242,6 +1245,36 @@ def make_handlers(project: FakeReaperProject) -> dict:
         finally:
             project.render_mutex_held = False  # cleared in EVERY path
 
+    def render_mix_region(p):
+        """The bridge's render_mix_region: the whole mix, solos untouched, master chain on unless
+        master_fx is False; same mutex, snapshot/restore and silence check."""
+        if project.render_mutex_held:
+            raise ValueError("render busy")
+        project.render_mutex_held = True
+        try:
+            if project.play_state != 0:
+                raise ValueError("transport is playing/recording")
+            snap = _render_snapshot()
+            project.master_fxen = 0 if p.get("master_fx") is False else 1
+            project.time_sel = (float(p["start_s"]), float(p["end_s"]))
+            project.render_settings.update({"RENDER_FILE": p["out_dir"],
+                                            "RENDER_PATTERN": p["basename"],
+                                            "RENDER_SETTINGS": 0, "RENDER_BOUNDSFLAG": 2})
+            project.render_observed_master_fxen = project.master_fxen
+            path = Path(p["out_dir"]) / f"{p['basename']}.wav"
+            _write_wav(path, nonsilent=any(t.takes for t in project.tracks),
+                       sample_rate=project.srate, eq=None)
+            if _wav_is_silent(path):
+                raise ValueError(f"render is silent (digital silence): {path}")
+            _render_restore(snap)
+            return {"path": str(path), "start_s": p["start_s"], "end_s": p["end_s"],
+                    "sr": project.srate, "master_fx": p.get("master_fx") is not False}
+        except Exception:
+            _render_restore(project._render_snapshot)
+            raise
+        finally:
+            project.render_mutex_held = False
+
     # -- REAPER sync reads: get_project_timeline / get_project_snapshot (spec 2026-10-23) -- #
 
     def _identity():
@@ -1365,6 +1398,7 @@ def make_handlers(project: FakeReaperProject) -> dict:
         "remove_fx": remove_fx,
         "get_fx_params": get_fx_params,
         "render_track_region": render_track_region,
+        "render_mix_region": render_mix_region,
         "get_project_timeline": get_project_timeline,
         "get_project_snapshot": get_project_snapshot,
         "get_bar_time": get_bar_time,

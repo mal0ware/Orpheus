@@ -99,6 +99,7 @@ reaper = {
   end,
 
   TrackFX_GetCount = function(tr) return #(tr.fx or {}) end,
+  GetMasterTrack = function() proj.master = proj.master or { guid = "{MASTER}", name = "MASTER", fx = {} }; return proj.master end,
   TrackFX_Delete = function(tr, idx)
     if not tr.fx[idx + 1] then return false end
     table.remove(tr.fx, idx + 1)
@@ -205,6 +206,12 @@ eq(rm.result.fx_count, before - 1, "one fewer effect")
 local rm_bad = call("remove_fx", { track = guid, fx_index = 99 })
 eq(rm_bad.ok, false, "a missing index is refused")
 ok(tostring(rm_bad.error):find("the track has", 1, true), "and says how many there are")
+
+-- 7c. "master" (any case) is the master track: effects can go on it for mastering.
+local mres = call("add_fx_by_name", { track = "Master", name = "ReaComp" })
+eq(mres.ok, true, "add_fx_by_name on the master ok: " .. tostring(mres.error))
+eq(mres.result.track, "{MASTER}", "it landed on the master track")
+eq(proj.master.fx[1].name, "ReaComp", "the master's chain has it")
 
 -- 8. new_project_tab opens a tab (action 40859) and reports the new, unsaved project.
 local tab = call("new_project_tab")

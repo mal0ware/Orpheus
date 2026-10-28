@@ -287,6 +287,9 @@ end
 local function resolve_track(ref)
   if ref == nil or ref == "" then return nil, "no track reference given" end
   ref = tostring(ref)
+  -- "master" (any case) is the master track, so effects and mastering can go on it
+  -- (2026-10-28, mixing "Attention, Please"). REAPER calls it MASTER; a regular track can't be.
+  if ref:lower() == "master" and reaper.GetMasterTrack then return reaper.GetMasterTrack(0) end
   local count = reaper.CountTracks(0)
   -- GUID form: "{...}"
   if ref:sub(1, 1) == "{" then
@@ -955,6 +958,30 @@ end
 
 -- "C:\stems\vocals.wav" / "/stems/vocals.wav" -> "vocals". Handles both separators
 -- because a REAPER session on Windows happily accepts either in a path.
+-- render_mix_region (2026-10-28, mixing "Attention, Please"): the whole mix as heard — every
+-- track, solos and mutes left as the owner has them, and the master chain ON by default so the
+-- mastering is in the file. Same mutex, snapshot/restore and silence check as the track render.
+HANDLERS.render_mix_region = function(p)
+  if RENDER_MUTEX_HELD then return err("render busy") end
+  RENDER_MUTEX_HELD = true
+  local ok, result = pcall(function()
+    if reaper.GetPlayState() ~= 0 then error("transport is playing/recording", 0) end
+    local snap = snapshot_render_state()
+    set_master_fx_bypass(p.master_fx == false)
+    reaper.GetSet_LoopTimeRange(true, false, p.start_s, p.end_s, false)
+    set_render_target(p.out_dir, p.basename)
+    reaper.Main_OnCommand(42230, 0)   -- render using most recent settings (NEVER 40015)
+    local path = p.out_dir .. "/" .. p.basename .. ".wav"
+    assert_rendered_nonsilent(path)
+    restore_render_state(snap)
+    return { path = path, start_s = p.start_s, end_s = p.end_s, sr = get_project_srate(),
+             master_fx = p.master_fx ~= false }
+  end)
+  RENDER_MUTEX_HELD = false
+  if not ok then pcall(restore_render_state_best_effort); return err(result) end
+  return result
+end
+
 local function basename_sans_ext(p)
   local base = tostring(p):match("([^/\\]+)$") or tostring(p)
   return (base:gsub("%.[^%.]+$", ""))   -- parens: drop gsub's replacement count
