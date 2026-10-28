@@ -1120,7 +1120,8 @@ def make_handlers(project: FakeReaperProject) -> dict:
         name = str(p.get("name") or "").strip()
         if not name:
             raise ValueError("make_folder: name must not be blank")
-        if name.lower() == "master" or name.lstrip("+-").replace(".", "", 1).isdigit()                 or name.startswith("{"):
+        numeric = name.lstrip("+-").replace(".", "", 1).isdigit()
+        if name.lower() == "master" or numeric or name.startswith("{"):
             raise ValueError(f"make_folder: '{name}' can't name a track")
         if any(t.name == name for t in project.tracks):
             raise ValueError(f"make_folder: another track is named '{name}'")
