@@ -61,6 +61,19 @@ stretched, silence stays digital silence, and pYIN itself runs on a sung verse.
 
 ---
 
+## 2026-10-28 — Project tabs: five open, the owner couldn't tell which was the song
+
+Live checks (unpack, re-sing, and a side session's stem stretch, twice) had each opened a project
+tab and left it there. The owner: "why are there 5 different project tabs ... i dont know what you
+are testing." The bridge gained `list_project_tabs`, `close_project_tab` (refuses unsaved changes
+unless `save`, an untitled tab always, so REAPER never stops on a prompt; the current tab stays
+current) and `select_project_tab`; tools `list_project_tabs` and `close_project_tab`. The four
+test tabs were closed (unpack check saved first), leaving "Attention, Please" (22 tracks, saved).
+The instructions now say: check the tabs before working, run a live check in one scratch tab,
+say what it tests, close it when done.
+
+---
+
 ## 2026-10-28 — Re-sing one section (UX improvement 4)
 
 The owner picked the re-sing next: lyrics will change a lot, and a whole-song re-sing costs four

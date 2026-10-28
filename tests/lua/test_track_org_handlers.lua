@@ -40,7 +40,8 @@ reaper = {
   ShowConsoleMsg = function() end,
   defer = function() end,
   EnumerateFiles = function() return nil end,
-  CountTracks = function() return #proj.tracks end,
+  CountTracks = function(p) if type(p) == "table" and p.ntracks then return p.ntracks end
+    return #proj.tracks end,
   GetTrack = function(_, i) return proj.tracks[i + 1] end,
   GetTrackGUID = function(tr) return tr.guid end,
   GetTrackName = function(tr) return true, tr.name end,
@@ -76,6 +77,27 @@ reaper = {
     return true
   end,
   ColorToNative = function(r, g, b) return r | (g << 8) | (b << 16) end,
+  -- project tabs: proj.tabs is the open projects in order, proj.current the current one
+  EnumProjects = function(i)
+    local t = (i == -1) and proj.current or proj.tabs[i + 1]
+    if not t then return nil end
+    return t, t.path
+  end,
+  GetProjectName = function(t) return (t.path:match("[^/]+$") or "") end,
+  IsProjectDirty = function(t) return t.dirty and 1 or 0 end,
+  SelectProjectInstance = function(t) proj.current = t end,
+  Main_SaveProject = function(t) t.dirty = false; proj.saves = (proj.saves or 0) + 1 end,
+  Main_OnCommand = function(id)
+    if id == 40860 then   -- close the current tab; REAPER moves to a neighbour
+      for k, t in ipairs(proj.tabs) do
+        if t == proj.current then
+          table.remove(proj.tabs, k)
+          proj.current = proj.tabs[math.min(k, #proj.tabs)]
+          break
+        end
+      end
+    end
+  end,
   Undo_BeginBlock = function() proj.undo_begins = proj.undo_begins + 1 end,
   Undo_EndBlock = function(desc) proj.undo_descs[#proj.undo_descs + 1] = desc end,
 }
@@ -148,6 +170,37 @@ local r4 = call("make_folder", { name = "One", tracks = { "solo" } })
 eq(r4.ok, true, "folder of one ok")
 eq(depths(), "1,-1", "a folder of one")
 eq(proj.tracks[2], solo, "the track follows its folder")
+
+-- 5. project tabs: listed in order with their file, unsaved state and track count; closing one
+--    keeps the current tab current; unsaved changes are saved only when asked, and an untitled
+--    tab with changes is never closed.
+local song = { path = "C:/Songs/Attention, Please.rpp", ntracks = 22 }
+local check = { path = "C:/scratch/unpack check.rpp", ntracks = 9, dirty = true }
+local other = { path = "C:/scratch/resing check.rpp", ntracks = 7 }
+local untitled = { path = "", ntracks = 1, dirty = true }
+proj.tabs, proj.current = { song, check, other, untitled }, song
+local r5 = call("list_project_tabs", {})
+eq(r5.ok, true, "list_project_tabs ok")
+eq(#r5.result.tabs, 4, "every tab listed")
+eq(r5.result.tabs[1].current, true, "the current tab is marked")
+eq(r5.result.tabs[1].tracks, 22, "each tab's track count")
+eq(r5.result.tabs[2].unsaved, true, "unsaved changes shown")
+eq(r5.result.tabs[1].name, "Attention, Please.rpp", "tab names")
+eq(call("close_project_tab", { index = 2 }).ok, false, "unsaved changes: refused without save")
+eq(#proj.tabs, 4, "the refused tab stays open")
+local r5b = call("close_project_tab", { index = 2, save = true })
+eq(r5b.ok, true, "closed with save=true: " .. tostring(r5b.error))
+eq(r5b.result.saved, true, "it was saved first")
+eq(check.dirty, false, "its changes are on disk")
+eq(#proj.tabs, 3, "one tab fewer")
+eq(proj.current, song, "the song stays the current tab")
+eq(call("close_project_tab", { index = 3, save = true }).ok, false,
+   "an untitled tab with changes is never closed")
+eq(call("close_project_tab", { index = 9 }).ok, false, "no such tab")
+eq(call("close_project_tab", { index = 2 }).ok, true, "a saved tab closes")
+eq(#proj.tabs, 2, "two left: the song and the untitled one")
+eq(call("select_project_tab", { index = 2 }).ok, true, "select a tab")
+eq(proj.current, untitled, "it is current")
 
 print(string.format("lua track org handlers: %d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

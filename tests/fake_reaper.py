@@ -1232,6 +1232,38 @@ def make_handlers(project: FakeReaperProject) -> dict:
         tr.fx_chain[fx_index].params[int(p["param_index"])] = float(p["value"])
         return {"ok": True}
 
+    def _tabs():
+        """The open tabs: ``project.tabs`` (dicts with path, unsaved, tracks) when a test sets
+        them, else the one project, current."""
+        tabs = getattr(project, "tabs", None)
+        if tabs is None:
+            tabs = [{"path": project.path, "unsaved": False, "tracks": len(project.tracks),
+                     "current": True}]
+        return [{"index": i + 1, "name": Path(t["path"]).name if t["path"] else "",
+                 "path": t["path"], "current": bool(t.get("current")),
+                 "unsaved": bool(t.get("unsaved")), "tracks": int(t.get("tracks", 0))}
+                for i, t in enumerate(tabs)]
+
+    def list_project_tabs(_p):
+        return {"tabs": _tabs()}
+
+    def close_project_tab(p):
+        tabs = getattr(project, "tabs", None)
+        idx = int(p.get("index") or 0)
+        if tabs is None or not 1 <= idx <= len(tabs):
+            raise ValueError(f"close_project_tab: no project tab {idx}")
+        t = tabs[idx - 1]
+        if t.get("unsaved") and not t["path"]:
+            raise ValueError(f"close_project_tab: tab {idx} is untitled and has unsaved changes")
+        if t.get("unsaved") and p.get("save") is not True:
+            raise ValueError(f"close_project_tab: tab {idx} has unsaved changes; save=true "
+                             "saves them first")
+        saved = bool(t.get("unsaved"))
+        tabs.pop(idx - 1)
+        if t.get("current") and tabs:
+            tabs[min(idx - 1, len(tabs) - 1)]["current"] = True
+        return {"closed": t["path"], "saved": saved, "tabs": _tabs()}
+
     def new_project_tab(_p):
         """REAPER's File: New project tab: a fresh, unsaved project becomes the current one."""
         project.tracks.clear()
@@ -1463,6 +1495,8 @@ def make_handlers(project: FakeReaperProject) -> dict:
         "set_time_signature": set_time_signature,
         "set_tempo_map": set_tempo_map,
         "new_project_tab": new_project_tab,
+        "list_project_tabs": list_project_tabs,
+        "close_project_tab": close_project_tab,
         "save_project": save_project,
         "play_stop_record": play_stop_record,
         "create_track": create_track,

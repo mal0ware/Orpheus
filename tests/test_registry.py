@@ -37,6 +37,8 @@ IMPLEMENTED = {
     "set_tempo_map",
     "new_project",
     "save_project",
+    "list_project_tabs",
+    "close_project_tab",
     "play_stop_record",
     "create_track",
     "insert_midi_notes",

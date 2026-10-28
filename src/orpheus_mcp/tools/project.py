@@ -100,6 +100,22 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG
         left exactly as they are. Ask the user first."""
         return BridgeClient().call("new_project_tab")
 
+    @mcp.tool(annotations={"readOnlyHint": True})
+    def list_project_tabs() -> dict:
+        """Every project tab open in REAPER, in order (``index`` from 1), with its file, name,
+        track count, whether it has ``unsaved`` changes and which is ``current``. Check this
+        before working, so you change the project the user means."""
+        return BridgeClient().call("list_project_tabs")
+
+    @mcp.tool(annotations=_DESTRUCTIVE)
+    def close_project_tab(index: int, save: bool = False) -> dict:
+        """Close one project tab (``index`` from list_project_tabs). A tab with unsaved changes
+        is refused unless ``save`` (an untitled one always: there's no file to save it to), so
+        nothing is lost and REAPER never stops on a prompt. The current tab stays current.
+        Close the scratch tabs you opened for a check when it's done; never close the user's
+        own project without their yes."""
+        return BridgeClient().call("close_project_tab", index=int(index), save=bool(save))
+
     @mcp.tool(annotations=_DESTRUCTIVE)
     def save_project(path: str | None = None) -> dict:
         """Save the current REAPER project: in place, or as ``path`` (a full path ending in

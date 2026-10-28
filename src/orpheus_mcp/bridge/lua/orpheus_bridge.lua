@@ -731,6 +731,64 @@ HANDLERS.save_project = function(p)
            project_name = reaper.GetProjectName and reaper.GetProjectName(0) or "" }
 end
 
+-- Project tabs (2026-10-28: live checks had opened five tabs and the owner couldn't tell which
+-- was the song). Every open tab, 1-based, with its file, whether it has unsaved changes and
+-- how many tracks; the current one marked.
+local function project_tabs()
+  local current = reaper.EnumProjects(-1)
+  local tabs, i = {}, 0
+  while true do
+    local proj, path = reaper.EnumProjects(i)
+    if not proj then break end
+    tabs[#tabs + 1] = {
+      index = i + 1, path = path or "",
+      name = reaper.GetProjectName and reaper.GetProjectName(proj, "") or "",
+      current = proj == current,
+      unsaved = reaper.IsProjectDirty ~= nil and reaper.IsProjectDirty(proj) ~= 0,
+      tracks = reaper.CountTracks(proj),
+    }
+    i = i + 1
+  end
+  return tabs
+end
+
+HANDLERS.list_project_tabs = function(_)
+  return { tabs = project_tabs() }
+end
+
+-- close_project_tab — close one tab by its 1-based index. A tab with unsaved changes is refused
+-- unless save=true (an untitled one always: there is no file to save it to), so nothing is lost
+-- and REAPER never stops on a save prompt. The tab that was current stays current.
+HANDLERS.close_project_tab = function(p)
+  local idx = math.floor(tonumber(p.index) or 0)
+  local proj, path = reaper.EnumProjects(idx - 1)
+  if not proj then error("close_project_tab: no project tab " .. idx, 0) end
+  local unsaved = reaper.IsProjectDirty ~= nil and reaper.IsProjectDirty(proj) ~= 0
+  if unsaved and (path or "") == "" then
+    error("close_project_tab: tab " .. idx .. " is untitled and has unsaved changes; save it "
+          .. "to a file first", 0)
+  end
+  if unsaved and p.save ~= true then
+    error("close_project_tab: tab " .. idx .. " has unsaved changes; save=true saves them first",
+          0)
+  end
+  local previous = reaper.EnumProjects(-1)
+  reaper.SelectProjectInstance(proj)
+  if unsaved then reaper.Main_SaveProject(proj, false) end
+  reaper.Main_OnCommand(40860, 0)   -- File: Close current project tab
+  if previous ~= proj then reaper.SelectProjectInstance(previous) end
+  return { closed = path or "", saved = unsaved, tabs = project_tabs() }
+end
+
+-- select_project_tab — make one tab (1-based) the current project.
+HANDLERS.select_project_tab = function(p)
+  local idx = math.floor(tonumber(p.index) or 0)
+  local proj = reaper.EnumProjects(idx - 1)
+  if not proj then error("select_project_tab: no project tab " .. idx, 0) end
+  reaper.SelectProjectInstance(proj)
+  return { tabs = project_tabs() }
+end
+
 -- Place a named project marker at the start of a bar.
 HANDLERS.add_marker = function(p)
   -- NOTE (verify live): AddProjectMarker2(proj, isrgn, pos, rgnend, name, wantidx, color)
