@@ -65,8 +65,9 @@ end
 -- A canonical 16-byte-fmt PCM WAV: RIFF/WAVE + "fmt " (16 bytes) + "data" right at byte 37,
 -- i.e. the payload starts at the fixed byte 45 a naive header-skip assumes AND where the
 -- data-chunk-aware scan finds it too — this is the case where both approaches agree.
-local function write_fake_wav(path, nonsilent)
-  local payload = nonsilent and string.rep("\1", 128) or string.rep("\0", 128)
+local SOUND = string.pack and string.rep(string.pack("<f", 0.25), 32) or string.rep("\1", 128)
+local function write_fake_wav(path, nonsilent, payload_override)
+  local payload = payload_override or (nonsilent and SOUND or string.rep("\0", 128))
   local fmt_data = string.rep("F", 16)   -- fmt chunk body — contents irrelevant to the scan
   local f = assert(io.open(path, "wb"))
   f:write("RIFF")
@@ -81,7 +82,7 @@ end
 -- chunk) + a "fact" chunk BEFORE "data" — i.e. "data" is NOT at the fixed byte 45 a naive
 -- 44-byte header skip assumes. Proves the data-chunk-aware scan finds "data" regardless.
 local function write_fake_wav_ext(path, nonsilent)
-  local payload = nonsilent and string.rep("\1", 128) or string.rep("\0", 128)
+  local payload = nonsilent and SOUND or string.rep("\0", 128)
   local fmt_data = string.rep("F", 18)   -- fmt chunk body — contents irrelevant to the scan
   local fact_data = string.rep("N", 4)   -- fact chunk body — contents irrelevant to the scan
   local f = assert(io.open(path, "wb"))
@@ -157,7 +158,7 @@ reaper = {
       if proj.use_ext_header then
         write_fake_wav_ext(path, target ~= nil and target.has_items)
       else
-        write_fake_wav(path, target ~= nil and target.has_items)
+        write_fake_wav(path, target ~= nil and target.has_items, proj.write_override)
       end
     end
   end,
@@ -329,6 +330,17 @@ local g = io.open(TMP .. "/" .. stale .. "-001.wav", "rb")
 eq(g, nil, "no '-001' copy: the old file was replaced")
 if g then g:close() end
 os.remove(TMP .. "/" .. stale .. ".wav")
+
+-- 8. Offline media renders as tiny floats (~ -183 dBFS), not zeros: still silence (live
+--    2026-10-28: an offline vocal "passed" the old any-nonzero-byte check).
+if string.pack then
+  proj.write_override = string.rep(string.pack("<f", 7e-10), 32)
+  local quiet = call("render_mix_region", { start_s = 0, end_s = 1, out_dir = TMP,
+    basename = "nearly_silent_" .. tostring(os.time()) })
+  eq(quiet.ok, false, "a render below -100 dBFS is refused as silent")
+  ok(tostring(quiet.error):find("-100 dBFS", 1, true), "and says why: " .. tostring(quiet.error))
+  proj.write_override = nil
+end
 
 print(string.format("lua render handlers: %d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)

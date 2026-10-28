@@ -918,7 +918,18 @@ local function assert_rendered_nonsilent(path)
   local payload_start = size_pos + 4
   local payload = data:sub(payload_start, payload_start + data_size - 1)
   if #payload == 0 then err("render is silent (no audio payload): " .. path) end
-  for i = 1, #payload do
+  -- Renders are 32-bit float (set_render_target). Offline media renders as values around
+  -- -183 dBFS, not exact zeros (live, REAPER 7.83, 2026-10-28), so "any nonzero byte" let a
+  -- silent render through: a sample must reach -100 dBFS to count as sound.
+  local FLOOR = 1e-5
+  if string.unpack then
+    for i = 1, #payload - 3, 4 do
+      local v = string.unpack("<f", payload, i)
+      if v > FLOOR or v < -FLOOR then return end
+    end
+    err("render is silent (nothing above -100 dBFS): " .. path)
+  end
+  for i = 1, #payload do   -- no string.unpack (old Lua): fall back to the byte scan
     if payload:byte(i) ~= 0 then return end
   end
   err("render is silent (digital silence): " .. path)
