@@ -51,6 +51,12 @@ the sheet; the bridge is looser (50-67%). YuE2 also ad-libbed over the PA Hold (
 - **No track renaming.** The owner asked for clearer track names and Orpheus couldn't: now
   `set_track_params(name=...)` (one undo step; refuses blank, `master`, numbers, GUID shapes and
   duplicates, so name lookup stays unambiguous). The takes and the v1 leftovers are renamed.
+- **No tool could colour a track.** The bridge had `set_track_color` (tested) but no MCP tool
+  exposed it; `set_track_params(color="#RRGGBB")` now does. The song's tracks are colour-coded by
+  role (vocal pink, PA yellow, keys blue, bass purple, drums orange, strings teal/mint, raw takes
+  lime, v1 leftovers slate grey). The owner also asked for the whole song documented as a sheet
+  to paste into Google Sheets: `Attention, Please - song doc (paste into Sheets).tsv` in the song
+  folder, built from the lead sheet, REAPER's bar times and the live tracks.
 - **The default separator could be a dereverb model.** `_SEPARATOR_TASKS` included `dereverb`;
   with the GPU busy (ASR in the same process) the 7 GB vocal model was filtered out and the rank-1
   5 GB `dereverb/anvuew` got a mix, writing `(reverb)`/`(noreverb)` and no vocals. Dereverb
