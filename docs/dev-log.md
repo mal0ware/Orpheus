@@ -4,6 +4,63 @@ A running record of what's built, what's verified, and where to pick up next. Ne
 
 ---
 
+## 2026-10-28 — `align_vocal_take`: a sung take onto REAPER's bars, phrase by phrase
+
+The scratch aligner from the full-song vocal (below) is now a tool. `analysis/vocal_align.py` is
+the pure part: the chosen sections' melody at one steady tempo (`written_melody`, from
+`resolve_lead_sheet` / `section_settings`), a score-seconds -> project-seconds map through
+REAPER's own bar lines (`ProjectTimeMap`, which follows a ramp inside a bar when the bar's length
+says REAPER glides there), the DTW warp, the breath cuts, the placement and two drift measures.
+`align_vocal_take` (in `tools/sketch.py`) reads every bar time in one batch, separates the vocal
+when the file is a sketch (`separate_region`, cached), tracks its pitch (pYIN), and writes
+`<sketch> aligned.wav` plus a JSON of every piece next to the sketch. It changes the project only
+with `import_to_reaper=True`: one new track at the first sung bar, one undo step. It is
+registered whenever librosa is installed, without the YuE2 opt-in, since it works on any sung
+take of a lead sheet. `render_sketch(measure_drift=True)` reports each take's drift.
+
+**What changed from the scratch version**, each found by testing it:
+- **Each piece's move is refined in 10 ms steps** (+-0.15 s) by matching its sung pitch to the
+  written melody, skipping each note's first 40 ms and last 20 ms as the drift check does. DTW's
+  frames are 50 ms, so its moves came in 50 ms steps, and a synthetic take sung 3% fast had notes
+  up to 89 ms off; now under 50 ms. On take 8602 the scratch check's mean |lag| went from
+  53 ms to 39 ms (median 0). Matching the whole note, glide included, had pulled pieces about
+  20 ms early.
+- **A piece the score has no room for isn't piled up.** Where the take sings more than is written,
+  DTW holds the score still and the scratch stacked every such piece on one instant (with the
+  weaker htdemucs stem of 8602, four pieces at bar 63). A piece cut from the same phrase as the
+  piece before keeps that piece's move (a note held on stays whole); a phrase of its own is left
+  out. A piece that would cover over half of another phrase's placed piece is left out as a line
+  sung twice (on 8602 that is one 140 ms breath at -48 dBFS).
+- **Ad-libs where the score has no melody are left out** (more than 0.5 s from every written
+  note), so silence stays silence. `keep_unwritten=True` keeps everything.
+- **The "before" drift comes from the warp**, not +-3 s windows: take 8602 got 4.2 s ahead by bar
+  54 and 5.3 s behind at bar 66 (where it also sings more than is written), beyond what the
+  windows can see. The tempo it sang at is the median warp slope over 16 s stretches: **88.84 BPM
+  against 86 (3.3% fast)**. The "after" check stays the windowed one, independent of the warp.
+  Each window's lag is picked by how closely the written melody is sung (a written note over sung
+  silence counts against it), from the middle of a run of equal fits, and a lag counts only where
+  half the window's melody meets sung pitch. That stops the last window from settling on the
+  final held note 2.6 s away.
+
+**Take 8602, end to end** (the sketch copied to a temp folder; REAPER's bar times read, nothing
+imported; 60 s with the stem cached): BS-Roformer stem, 134 pieces placed, moves from -4.4 to
++4.0 s. 55 of 56 windows are within 0.1 s, median lag -20 ms. The outlier is bar 27 (Tag 1's held
+"please", in tune 0.57), where the scratch result was also +0.40 s and the two checks disagree on
+the sign. The tool says to listen there.
+
+**Limits.** A piece keeps its own pace inside it: in a steep ramp (the tests' 90 -> 70 BPM outro)
+notes sit up to about 0.2 s off at a piece's edges while its middle lands. The htdemucs stem of
+8602 (made while the GPU was busy) still reads about 3 s off over the bridge's last lines, whose
+1.5-bar phrases repeat. The tool warns there; the BS-Roformer stem is clean. DTW holds a full
+cost matrix (about 0.5 GB for a 4-minute take).
+
+Tests: `tests/vocal_takes.py` sings synthetic takes (sine phrases with breaths, 3% fast or 2%
+slow, ad-libs, a line sung twice) through the fake bridge's own tempo math. A 3%-fast take lands
+within 50 ms of the grid, the 6/8 bridge and the ramp land on REAPER's bars, pieces are never
+stretched, silence stays digital silence, and pYIN itself runs on a sung verse.
+
+---
+
 ## 2026-10-28 — Melody v2 and the full-song vocal: YuE2 sings a male voice an octave down
 
 The owner approved mix v1 and asked for the whole song sung: the "window" chorus locked, the

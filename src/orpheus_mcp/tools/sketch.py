@@ -5,7 +5,13 @@ Registered only when ``ORPHEUS_NC_BACKENDS`` names ``yue2``, because YuE2's weig
 
 A YuE2 score has one tempo, so a sheet that changes tempo is sung in parts (one render each),
 all placed on the take's one track. ``takes`` sings different performances (new tracks);
-``variations`` re-sings each performance under new acoustic noise from its replay JSON."""
+``variations`` re-sings each performance under new acoustic noise from its replay JSON.
+
+YuE2 doesn't hold its score's tempo (take 8602 of "Attention, Please" ran about 3% fast, 3 s early
+by 100 s), so ``align_vocal_take`` (2026-10-28) moves a take's vocal onto REAPER's bars phrase by
+phrase (``analysis.vocal_align``). It works on any sung take of a lead sheet, so it needs only
+librosa, not the YuE2 opt-in; ``render_sketch(measure_drift=True)`` reports how far each take
+strayed."""
 
 from __future__ import annotations
 
@@ -13,13 +19,16 @@ import json
 import re
 import secrets
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated
 
+import numpy as np
 from fastmcp import FastMCP
 from pydantic import Field
 
+from orpheus_mcp.analysis import vocal_align as va
 from orpheus_mcp.backends import yue2
 from orpheus_mcp.bridge import BridgeClient
 from orpheus_mcp.models import LeadSheet, LeadSheetSection, YueAdapter, YueSampling
@@ -65,10 +74,12 @@ def render_sketch_impl(
     melody_sampling: YueSampling | dict | None = None,
     sound_sampling: YueSampling | dict | None = None,
     adapters: list[YueAdapter] | list[dict] | None = None, compose_melody: bool = False,
-    replay_of: str | Path | None = None,
+    replay_of: str | Path | None = None, measure_drift: bool = False,
+    separator: Separator | None = None, pitch_tracker: PitchTracker | None = None,
 ) -> dict:
     """Scores checked, then REAPER's bar times (so a closed REAPER fails before the GPU runs),
-    then one yue-synth render per part, take and variation, each imported time-locked."""
+    then one yue-synth render per part, take and variation, each imported time-locked
+    (and, with ``measure_drift``, measured against its score)."""
     if not 1 <= takes <= MAX_TAKES:
         raise ValueError(f"takes must be 1 to {MAX_TAKES}")
     if not 1 <= variations <= MAX_VARIATIONS:
@@ -116,6 +127,10 @@ def render_sketch_impl(
     if compose_melody:
         warnings.append("YuE2 writes the tune, so its timing follows YuE2's own plan, not "
                         "REAPER's bars; planned_score has its score for import_yue2_score")
+        if measure_drift:
+            warnings.append("measure_drift needs the sheet's melody, so it is skipped when "
+                            "YuE2 writes its own")
+            measure_drift = False
     install = install or yue2.find_install()
 
     for p in parts:  # every bar time before any GPU work
@@ -165,7 +180,19 @@ def render_sketch_impl(
                     warnings.append(f"the sketch rendered but REAPER did not import it "
                                     f"({import_error}); drag {result.wav} onto bar "
                                     f"{p.part.start_bar} by hand")
-                parts_out.append(_part_out(p, result, import_error))
+                part_out = _part_out(p, result, import_error)
+                if measure_drift:
+                    try:
+                        part_out["drift"] = part_drift(result.wav, resolved, p.part,
+                                                       separator=separator,
+                                                       pitch_tracker=pitch_tracker)
+                    except Exception as exc:  # a measurement never fails the render
+                        warnings.append(f"couldn't measure how {stem} drifted ({exc})")
+                    else:
+                        note = _drift_warning(stem, part_out["drift"])
+                        if note:
+                            warnings.append(note)
+                parts_out.append(part_out)
             if parts_out:
                 tracks.append({"variation": j + 1, "seed": noise, "track": track_name,
                                "track_guid": track_guid, "parts": parts_out})
@@ -385,7 +412,260 @@ def _new_dir(seed: int) -> Path:
     return path
 
 
+# --------------------------------------------------------------------------- #
+# align_vocal_take: a sung take onto REAPER's bars, phrase by phrase
+# --------------------------------------------------------------------------- #
+
+ALIGNED_SUFFIX = " aligned"
+EXTRA_BARS = 4  # bar times fetched past the last sung bar, for a tail that rings on
+STILL_OFF_S = 0.15  # an aligned window further off than this is worth a listen
+DRIFT_WARN_PCT = 1.0  # render_sketch(measure_drift) warns past this tempo error
+
+Separator = Callable[[Path], tuple[Path, str | None]]
+PitchTracker = Callable[[np.ndarray, int], np.ndarray]
+
+
+def _separate_vocal(path: Path) -> tuple[Path, str | None]:
+    """The vocal stem of a whole file (``separate_region``, cached), and its model."""
+    from orpheus_mcp.tools.reference import separate_region
+
+    stem = separate_region(str(path), "vocals")
+    return Path(stem.stem_path), stem.model_id
+
+
+def _sketch_meta(path: Path) -> dict | None:
+    """render_sketch's sketch.json for this WAV, when ``path`` is one of its takes."""
+    meta_path = path.parent / META_NAME
+    if not meta_path.is_file():
+        return None
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return meta if isinstance(meta, dict) and meta.get("wav") == path.name else None
+
+
+def _load_sheet(sheet: LeadSheet | dict | None, sheet_path: str | Path | None) -> LeadSheet:
+    if sheet is not None and sheet_path is not None:
+        raise ValueError("give lead_sheet or lead_sheet_path, not both")
+    if sheet_path is not None:
+        p = Path(sheet_path)
+        if not p.is_file():
+            raise ValueError(f"no lead sheet file at {p}")
+        return LeadSheet.model_validate(json.loads(p.read_text(encoding="utf-8")))
+    if sheet is None:
+        raise ValueError("give the lead_sheet the take sings (or lead_sheet_path to its JSON)")
+    return sheet if isinstance(sheet, LeadSheet) else LeadSheet.model_validate(sheet)
+
+
+def _time_map(bridge, melody: va.Melody, settings: list[SectionSettings], first: int,
+              stop: int, warnings: list[str]) -> va.ProjectTimeMap:
+    """REAPER's bar lines from the first sung bar to a few bars past the last, in one round
+    trip, with a warning wherever REAPER's meter differs from the sheet's."""
+    bars = list(range(melody.start_bar, melody.start_bar + melody.bars + EXTRA_BARS + 1))
+    got = bridge.batch([{"fn": "get_bar_time", "params": {"bar": bar}} for bar in bars])
+    by_bar = {bar: r for bar, r in zip(bars, got, strict=True)}
+    for st in settings[first:stop]:
+        meter = by_bar[st.start_bar].get("meter")
+        if meter and tuple(int(m) for m in meter) != tuple(st.meter):
+            warnings.append(f"REAPER's meter at bar {st.start_bar} is {meter[0]}/{meter[1]} but "
+                            f"{st.name} is in {st.meter[0]}/{st.meter[1]}: its bars land on "
+                            "REAPER's bar lines with the beats spread evenly between them")
+    return va.ProjectTimeMap(
+        [va.BarTime(bar, melody.quarters_at_bar(bar), float(by_bar[bar]["time_s"]),
+                    float(by_bar[bar]["bpm"])) for bar in bars], bpm=melody.bpm)
+
+
+def _free_path(path: Path) -> Path:
+    """``path``, or ``<stem> 2<suffix>`` and so on: an earlier aligned file may be on a REAPER
+    track, and REAPER keeps its files open."""
+    out, n = path, 2
+    while out.exists():
+        out, n = path.with_name(f"{path.stem} {n}{path.suffix}"), n + 1
+    return out
+
+
+def _window_out(drift: va.Drift, tmap: va.ProjectTimeMap, origin_s: float) -> dict:
+    """An aligned take's 8 s windows: the worst confident one and where it is."""
+    return {"windows": len(drift.windows), "confident_windows": len(drift.confident),
+            "worst_lag_s": drift.worst.lag_s if drift.worst else None,
+            "worst_at_bar": (tmap.bar_at(origin_s + drift.worst.centre_s)
+                             if drift.worst else None),
+            "median_abs_lag_s": (round(drift.median_abs_lag_s, 3)
+                                 if drift.median_abs_lag_s is not None else None)}
+
+
+def _take_out(drift: va.TakeDrift, warp: va.Warp, melody: va.Melody) -> dict:
+    """A raw take against its score: the tempo it usually sang at, and how far ahead and
+    behind it got (with the sheet's bar there)."""
+    bpm, sung = melody.bpm, drift.sung_bpm
+    return {"score_bpm": bpm, "sung_bpm": round(sung, 2) if sung is not None else None,
+            "percent_fast": round((sung / bpm - 1.0) * 100.0, 1) if sung is not None else None,
+            "early_s": drift.early_s,
+            "early_at_bar": melody.bar_at(float(warp.score_of(drift.early_at_s))),
+            "late_s": drift.late_s,
+            "late_at_bar": melody.bar_at(float(warp.score_of(drift.late_at_s))),
+            "worst_lag_s": drift.worst_s}
+
+
+def align_vocal_take_impl(
+    bridge, file: str | Path, sheet: LeadSheet | dict | None = None, *,
+    lead_sheet_path: str | Path | None = None, sections: list[str] | None = None,
+    vocal_stem: str | Path | None = None, separate: bool | None = None,
+    score_bpm: float | None = None, keep_unwritten: bool = False,
+    import_to_reaper: bool = False, separator: Separator | None = None,
+    pitch_tracker: PitchTracker | None = None,
+) -> dict:
+    """REAPER's bar times first (a closed REAPER fails before the slow work), then the vocal
+    (separated, or given), its pitch, the alignment, the aligned WAV and its JSON next to
+    ``file``, and the import only when asked."""
+    import soundfile as sf
+
+    path = Path(file)
+    if not path.is_file():
+        raise ValueError(f"no audio file at {path}")
+    meta = _sketch_meta(path)
+    sheet = _load_sheet(sheet, lead_sheet_path)
+    resolved, warnings = resolve_lead_sheet(sheet)
+    settings = section_settings(resolved)
+    wanted = sections if sections is not None else (meta or {}).get("sections")
+    first, stop = _select(resolved.sections, wanted)
+    if meta and sections is not None and [s.casefold() for s in sections] != [
+            str(s).casefold() for s in meta.get("sections") or []]:
+        warnings.append(f"this sketch sang {', '.join(meta.get('sections') or [])}; it is "
+                        "lined up with the sections given instead, from their first bar")
+    if meta and int(meta.get("start_bar") or 0) not in (0, settings[first].start_bar):
+        warnings.append(f"the sketch was placed at bar {meta['start_bar']}, but the sheet puts "
+                        f"{settings[first].name} at bar {settings[first].start_bar}")
+    if score_bpm is not None:
+        bpm = float(score_bpm)
+    elif meta and meta.get("tempo_bpm"):
+        bpm = float(round(float(meta["tempo_bpm"])))  # YuE2's Q: line
+    else:
+        bpm = float(settings[first].tempo_bpm)
+    melody = va.written_melody(sheet, first, stop, bpm=bpm)
+    if not melody.notes:
+        raise ValueError("no melody in the chosen sections to line the take up with")
+    tmap = _time_map(bridge, melody, settings, first, stop, warnings)
+
+    if vocal_stem is not None:
+        stem, source, model = Path(vocal_stem), "given", None
+        if not stem.is_file():
+            raise ValueError(f"no vocal stem at {stem}")
+    elif separate if separate is not None else meta is not None:
+        try:
+            stem, model = (separator or _separate_vocal)(path)
+        except Exception as exc:  # any separation failure gets the way round it
+            raise ValueError(f"couldn't separate the vocal ({exc}); pass vocal_stem (a "
+                             "separated vocal of this take), or separate=False if the file "
+                             "is already a vocal") from exc
+        source = "separated"
+    else:
+        stem, source, model = path, "the file itself", None
+    audio, sr = sf.read(str(stem), always_2d=True, dtype="float32")
+    pitch = (pitch_tracker or va.pitch_track)(audio, sr)
+    alignment = va.align_take(audio, sr, pitch, melody, tmap, keep_unwritten=keep_unwritten)
+    if not alignment.placed:
+        raise ValueError("found no singing near the written melody to place")
+
+    anchor = float(tmap(0.0)[0])
+    before = va.warp_drift(alignment.warp, pitch, va.PITCH_FPS, melody.notes, bpm)
+    after = va.measure_drift(alignment.pitch, va.PITCH_FPS,
+                             va.placed_notes(melody, tmap, alignment.start_s))
+    out_wav = _free_path(path.with_name(f"{path.stem}{ALIGNED_SUFFIX}.wav"))
+    sf.write(str(out_wav), alignment.audio.astype(np.float32), sr, subtype="FLOAT")
+    sidecar = out_wav.with_suffix(".json")
+    sidecar.write_text(json.dumps({
+        "file": str(path), "vocal": str(stem), "vocal_source": source, "stem_model": model,
+        "sections": [s.name for s in melody.sections], "start_bar": melody.start_bar,
+        "score_bpm": bpm, "start_s": alignment.start_s, "sample_rate": sr,
+        "pieces": [{"sung_s": [round(p.sung_start_s, 3), round(p.sung_end_s, 3)],
+                    "placed_s": round(p.placed_s, 4), "move_s": round(p.move_s, 4),
+                    "kept": p.kept, "why": p.why} for p in alignment.pieces],
+        "drift_before": _take_out(before, alignment.warp, melody),
+        "warp": [[round(float(s), 2), round(float(alignment.warp.score_of(s)), 3)]
+                 for s in np.arange(0.0, float(alignment.warp.sung_s[-1]), 1.0)],
+        "windows_after": [[w.centre_s, w.lag_s, w.in_tune] for w in after.windows],
+    }, indent=1), encoding="utf-8")
+
+    left_out = [p for p in alignment.pieces if not p.kept]
+    for why in dict.fromkeys(p.why for p in left_out):
+        these = [p for p in left_out if p.why == why]
+        where = ", ".join(str(b) for b in sorted({tmap.bar_at(p.placed_s) for p in these}))
+        warnings.append(f"{len(these)} piece(s) left out, {sum(p.length_s for p in these):.1f} s "
+                        f"in all (around bar {where}): {why}; keep_unwritten=True keeps them")
+    if after.worst is not None and abs(after.worst.lag_s) > STILL_OFF_S:
+        warnings.append(f"around bar {tmap.bar_at(alignment.start_s + after.worst.centre_s)} the "
+                        f"take still sits {after.worst.lag_s:+.2f} s from the melody (it may "
+                        "sing other notes there); listen before you use it")
+
+    moves = [p.move_s for p in alignment.placed]
+    result: dict = {
+        "aligned_wav": str(out_wav), "pieces_json": str(sidecar),
+        "start_s": alignment.start_s, "start_bar": melody.start_bar, "first_bar_s": anchor,
+        "sections": [s.name for s in melody.sections],
+        "score_bpm": bpm, "vocal": {"stem": str(stem), "source": source, "model_id": model},
+        "pieces": len(alignment.placed), "left_out": len(left_out),
+        "move_ms": [round(min(moves) * 1000), round(max(moves) * 1000)],
+        "section_moves": va.section_moves(alignment, melody, tmap),
+        "drift_before": _take_out(before, alignment.warp, melody),
+        "drift_after": _window_out(after, tmap, alignment.start_s),
+        "imported": False, "track": None, "track_guid": None, "import_error": None,
+        "warnings": warnings,
+    }
+    if import_to_reaper:
+        prefix = SKETCH_PREFIX if meta else ""
+        imported = bridge.call("import_audio_files", files=[str(out_wav)],
+                               at_s=float(alignment.start_s), name_prefix=prefix)
+        done = list(imported.get("imported") or [])
+        if done:
+            result.update(imported=True, track=f"{prefix}{out_wav.stem}",
+                          track_guid=done[0].get("track_guid"))
+        else:
+            failed = list(imported.get("failed") or [])
+            result["import_error"] = ("; ".join(str(f.get("error")) for f in failed)
+                                      or "nothing was imported")
+            warnings.append(f"the aligned vocal is written but REAPER did not import it "
+                            f"({result['import_error']}); drag {out_wav} onto "
+                            f"{alignment.start_s:.3f} s by hand")
+    return result
+
+
+def part_drift(wav: Path, sheet: LeadSheet, part: ScorePart, *,
+               separator: Separator | None = None,
+               pitch_tracker: PitchTracker | None = None) -> dict:
+    """How far one rendered part strayed from its score (the tempo it usually sang at, how
+    far ahead and behind it got), measured on its separated vocal; no REAPER needed."""
+    import soundfile as sf
+
+    melody = va.written_melody(sheet, part.first, part.stop, bpm=float(round(part.tempo_bpm)))
+    if not melody.notes:
+        raise ValueError("no melody in this part to measure against")
+    stem, _model = (separator or _separate_vocal)(wav)
+    audio, sr = sf.read(str(stem), always_2d=True, dtype="float32")
+    pitch = (pitch_tracker or va.pitch_track)(audio, sr)
+    warp = va.warp_to_score(pitch, va.PITCH_FPS, melody.notes)
+    return _take_out(va.warp_drift(warp, pitch, va.PITCH_FPS, melody.notes, melody.bpm), warp,
+                     melody)
+
+
+def _drift_warning(label: str, drift: dict) -> str | None:
+    pct, worst = drift.get("percent_fast"), drift.get("worst_lag_s") or 0.0
+    if (pct is None or abs(pct) < DRIFT_WARN_PCT) and abs(worst) < 0.25:
+        return None
+    pace = (f"sung at about {drift['sung_bpm']:g} BPM against the score's "
+            f"{drift['score_bpm']:g} ({abs(pct):.1f}% {'fast' if pct > 0 else 'slow'})"
+            if pct is not None else "sung off the score's tempo")
+    return (f"{label} was {pace}, up to {abs(drift['early_s']):.1f} s early (bar "
+            f"{drift['early_at_bar']}) and {drift['late_s']:.1f} s late (bar "
+            f"{drift['late_at_bar']}): align_vocal_take puts it on the bars")
+
+
 def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG001
+    import importlib.util
+
+    if importlib.util.find_spec("librosa") is not None:  # pitch tracking and DTW
+        _register_align(mcp)
     if not yue2.nc_enabled("yue2"):
         return  # non-commercial weights: the owner opts in with ORPHEUS_NC_BACKENDS=yue2
 
@@ -404,6 +684,7 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG
         adapters: list[YueAdapter] | None = None,
         compose_melody: bool = False,
         replay_of: str | None = None,
+        measure_drift: bool = False,
     ) -> dict:
         """Sing a lead sheet with YuE2 (local, on the GPU) and put each take on a NEW REAPER
         track named 'SKETCH (YuE2) <section> #<seed>' at the first chosen section's bar (bars
@@ -438,6 +719,11 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG
         - ``replay_of``: an earlier sketch folder (``sketch_dir``) or its replay JSON, re-sung
           with a new ``seed`` and/or more ``steps`` onto a new track at the same bar; no
           lead_sheet needed.
+        - ``measure_drift``: separate each take's vocal and measure how far it strayed from
+          the score (YuE2 doesn't hold its tempo: often about 3% fast, seconds off by the end
+          of a song). Each part gets ``drift`` (``sung_bpm``, ``percent_fast``, how far
+          ``early``/``late`` and at which bar) and a warning when it is off; then
+          align_vocal_take puts the take on the bars. Adds about a minute per 4-minute take.
 
         Each render takes roughly half its length on the RTX 3080, and there is one render per
         part x take x variation, so say how many before you start. It adds tracks, so ask the
@@ -451,10 +737,59 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG
             BridgeClient(), lead_sheet, sections=sections, style=style, seed=seed,
             takes=takes, variations=variations, steps=steps, guidance=guidance,
             melody_sampling=melody_sampling, sound_sampling=sound_sampling, adapters=adapters,
-            compose_melody=compose_melody, replay_of=replay_of)
+            compose_melody=compose_melody, replay_of=replay_of, measure_drift=measure_drift)
 
     @mcp.tool(annotations=_RO)
     def list_yue2_adapters() -> dict:
         """The LoRA add-ons render_sketch can stack (``adapters``): files in yue2.cpp's
         adapters folder. Read-only; Orpheus never downloads adapters."""
         return {"folder": str(yue2.adapters_dir()), "adapters": yue2.list_adapters()}
+
+
+def _register_align(mcp: FastMCP) -> None:
+    @mcp.tool(annotations=_DESTRUCTIVE)
+    def align_vocal_take(
+        file: str,
+        lead_sheet: LeadSheet | None = None,
+        lead_sheet_path: str | None = None,
+        sections: list[str] | None = None,
+        vocal_stem: str | None = None,
+        separate: bool | None = None,
+        score_bpm: Annotated[float, Field(gt=0, le=960)] | None = None,
+        keep_unwritten: bool = False,
+        import_to_reaper: bool = False,
+    ) -> dict:
+        """Put a sung take of a lead sheet on REAPER's bars, phrase by phrase. YuE2 doesn't
+        hold its score's tempo (often about 3% fast, seconds off by the end of a song, and not
+        always the same way), so one offset can't place a take. This maps the written melody
+        onto the sung pitch, cuts the vocal at its breaths (long phrases at their quietest
+        point, pieces of 2.5 s at most), and moves each piece whole, never stretched (12 ms
+        fades), to where REAPER's own bars put it, so meter changes and tempo ramps come out
+        right.
+
+        - ``file``: a render_sketch WAV (its vocal is separated first; its sketch.json gives
+          the sections, bar and the score's tempo) or a vocal stem of any sung take.
+          ``vocal_stem``: a vocal already separated from ``file`` (skips separation);
+          ``separate`` forces or skips separation for a file that isn't a sketch.
+        - ``lead_sheet``, or ``lead_sheet_path`` (its JSON file): the sheet the take sings.
+          ``sections``: a contiguous run (default: the sketch's own, else the whole sheet).
+          ``score_bpm``: the steady tempo the take follows (default: the sketch's, else the
+          first section's).
+        - Pieces sung where the score has no melody (an ad-lib over instrumental bars) or that
+          the score has no room for (a line sung twice) are left out unless
+          ``keep_unwritten``; ``warnings`` say where.
+
+        Writes '<file name> aligned.wav' and a JSON of every piece next to ``file``, starting
+        at ``start_s`` (the first sung bar, or a little before for a pickup). Returns
+        ``drift_before`` (the tempo the take usually sang at, how far ahead and behind it got,
+        at which bars), ``drift_after`` (8 s windows of the aligned vocal against the melody:
+        worst lag and where; about +-0.1 s is typical), and the median move per section.
+
+        Needs REAPER open: it reads bar times (read-only). Only ``import_to_reaper=True``
+        changes the project: the aligned vocal goes on a NEW track at ``start_s``, one undo
+        step; ask the user first. Pitch tracking takes about a minute for a 4-minute take,
+        plus separation for a sketch."""
+        return align_vocal_take_impl(
+            BridgeClient(), file, lead_sheet, lead_sheet_path=lead_sheet_path,
+            sections=sections, vocal_stem=vocal_stem, separate=separate, score_bpm=score_bpm,
+            keep_unwritten=keep_unwritten, import_to_reaper=import_to_reaper)

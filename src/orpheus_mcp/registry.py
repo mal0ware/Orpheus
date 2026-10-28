@@ -33,7 +33,8 @@ _CATEGORY_IMPORTS: dict[str, str] = {
     "arrange": "orpheus_mcp.tools.arrange",
     "reference": "orpheus_mcp.tools.reference",
     "leadsheet": "orpheus_mcp.tools.leadsheet",
-    # Registers nothing unless ORPHEUS_NC_BACKENDS names yue2 (CC BY-NC weights).
+    # render_sketch needs ORPHEUS_NC_BACKENDS to name yue2 (CC BY-NC weights);
+    # align_vocal_take (any sung take onto the bars) needs only librosa.
     "sketch": "orpheus_mcp.tools.sketch",
 }
 

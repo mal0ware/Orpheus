@@ -111,6 +111,8 @@ IMPLEMENTED = {
     "list_effect_recipes",
     "apply_effect_recipe",
     "install_orpheus_jsfx",
+    # sketch: a sung take onto REAPER's bars phrase by phrase (2026-10-28); needs librosa only
+    "align_vocal_take",
 }
 
 

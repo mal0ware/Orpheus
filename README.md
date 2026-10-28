@@ -98,7 +98,8 @@ reference"). `compare_character` turns the difference between two sounds into co
   ignored) so loudness and tone can be measured, and `master` is a track name for mastering
   effects.
 - Audio: import your stems as time-locked tracks, render a track region to WAV, and clone a take
-  onto new tracks (for doubles).
+  onto new tracks (for doubles). `align_vocal_take` puts a sung take of a lead sheet on the
+  bars phrase by phrase, without stretching it (see "Lining a take up with the bars" below).
 - Instruments: Orpheus prefers instruments you have installed, and `suggest_free_vst` recommends
   free ones. An optional sound pack (`install_sound_pack`, about 24.5 MB) adds three public-domain
   FreePats instruments (guitar, bass, upright piano) that play through REAPER's own sampler.
@@ -140,7 +141,9 @@ Claude writes with you, becomes a **lead sheet**: `arrange_lead_sheet` lays it i
 chords, bass riff, melody, drums, lyric markers), and `export_yue2_score` turns it into a score for
 YuE2. With the optional YuE2 backend switched on (below), `render_sketch` sings chosen sections
 and puts the take on a new `SKETCH (YuE2)` track at the section's bar, so you can hear the idea
-over the arrangement before you record it.
+over the arrangement before you record it. YuE2 doesn't hold its score's tempo, so
+`align_vocal_take` then moves the take's vocal onto REAPER's bars phrase by phrase (below); it
+works on any sung take of a lead sheet and needs no YuE2.
 
 A section can change the song's meter, tempo or key (a 6/8 bridge, a final chorus up a step, an
 outro that slows down with `ramp_to_bpm`). `arrange_lead_sheet` writes those changes into
@@ -198,9 +201,24 @@ replay file and its log.
 | `adapters` | LoRA add-ons from `yue2.cpp/adapters`, each with a strength (`list_yue2_adapters`) |
 | `compose_melody` | YuE2 writes its own tune to your lyrics; `planned_score` comes back for `import_yue2_score` (pass the same `style`) |
 | `replay_of` | re-sing an earlier sketch folder with a new seed or more steps, at the same bar |
+| `measure_drift` | separate each take's vocal and report the tempo it was really sung at and how far it got ahead and behind (about a minute per 4-minute take) |
 
 Each render takes about half its length on the 3080, and there is one per part, take and
 variation.
+
+**Lining a take up with the bars.** YuE2 doesn't keep its score's tempo. Take 8602 of "Attention,
+Please" sang at about 88.8 BPM against the score's 86, got 4.2 s ahead by the bridge, fell behind,
+then caught up. One offset can't place a take like that. `align_vocal_take` takes a sketch WAV
+(its vocal is separated first) or any vocal stem, plus the lead sheet (or `lead_sheet_path`, its
+JSON file). It maps the written melody onto the sung pitch, cuts the vocal at its breaths into
+pieces of 2.5 s at most, and moves each piece whole to where REAPER's own bars put it, so a 6/8
+bridge and a slowing outro come out right. Nothing is stretched. It writes `<sketch> aligned.wav`
+next to the sketch and changes the project only with `import_to_reaper=True` (a new track at the
+first sung bar). Pieces sung where the score has no melody, or that the score has no room for (a
+line sung twice), are left out, and the result says where. On take 8602, 55 of 56 eight-second
+windows land within 0.1 s of the melody. The exception is one held note in the first Tag, which
+the earlier hand alignment also missed. Inside a piece the take keeps its own pace, so
+in a steep ramp (90 to 70 BPM) its notes can sit up to about 0.2 s off at a piece's edges.
 
 Write the sheet's melody at the pitch you want to hear. YuE2 writes a male voice an octave above
 how it sounds, the way a tenor part sits in treble clef, so when the style names a male voice the
