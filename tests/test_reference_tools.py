@@ -595,8 +595,41 @@ def _lw(text: str, start: float, end: float) -> LyricWord:
 _SCRIPTED_WORDS = [_lw("hold", 0.5, 0.8), _lw("the", 0.9, 1.0), _lw("line.", 1.1, 1.4)]
 
 
+class _SilentStemEngine(StubEngine):
+    """Separates to silence: the mix truly has no voice."""
+
+    def separate(self, wav_path, entry, out_dir):
+        out = super().separate(wav_path, entry, out_dir)
+        for path in out.values():
+            data, sr = sf.read(path, always_2d=True, dtype="float32")
+            sf.write(path, np.zeros_like(data), sr)
+        return out
+
+
 @pytest.mark.analysis
-def test_transcribe_lyrics_confirmed_absent_skips_separation_and_asr(tmp_path, _plenty_of_vram):
+def test_transcribe_lyrics_checks_a_mix_level_absent_on_the_stem(tmp_path, _plenty_of_vram):
+    """The tagger says no vocals anywhere in the mix; the stem is silent too: no_vocals, and
+    ASR never runs (the VAD gate on the stem decides)."""
+    audio = _write_lyrics_test_wav(tmp_path / "mix.wav")
+    fs = CacheFS(tmp_path / "cache")
+    engine = _SilentStemEngine(["vocals"])
+    asr = StubAsr(language="zz", words=list(_SCRIPTED_WORDS))
+
+    result = transcribe_lyrics(
+        str(audio), cache=fs, asr=asr, tagger=_absent_vocal_tagger(), engine=engine
+    )
+
+    assert result.status == "no_vocals"
+    assert result.words == []
+    assert len(engine.calls) == 1  # the absent verdict was checked on a separated stem
+    assert asr.calls == 0  # silent stem -> ASR never ran
+
+
+@pytest.mark.analysis
+def test_transcribe_lyrics_hears_singing_the_tagger_missed(tmp_path, _plenty_of_vram):
+    """Live, 2026-10-28: a YuE2 take sung almost end to end peaked at Singing 0.16 in the
+    mix, under the 0.30 threshold, and came back no_vocals. The stem has the voice, so the
+    words are transcribed."""
     audio = _write_lyrics_test_wav(tmp_path / "mix.wav")
     fs = CacheFS(tmp_path / "cache")
     engine = StubEngine(["vocals"])
@@ -606,10 +639,9 @@ def test_transcribe_lyrics_confirmed_absent_skips_separation_and_asr(tmp_path, _
         str(audio), cache=fs, asr=asr, tagger=_absent_vocal_tagger(), engine=engine
     )
 
-    assert result.status == "no_vocals"
-    assert result.words == []
-    assert asr.calls == 0  # T2 pre-flight confirmed absent -> ASR never ran
-    assert len(engine.calls) == 0  # -> and no separation ever ran either
+    assert result.status == "ok"
+    assert [w.word for w in result.words] == ["hold", "the", "line."]
+    assert len(engine.calls) == 1 and asr.calls == 1
 
 
 @pytest.mark.analysis
@@ -761,7 +793,7 @@ def test_locate_lyric_tool_on_no_vocals_file_returns_defined_result(tmp_path, _p
         cache=fs,
         asr=StubAsr(words=[]),
         tagger=_absent_vocal_tagger(),
-        engine=StubEngine(["vocals"]),
+        engine=_SilentStemEngine(["vocals"]),   # no voice in the mix, so a silent stem
     )
 
     assert result.status == "no_vocals"
@@ -845,7 +877,7 @@ async def test_transcribe_lyrics_tool_surfaces_lyrics_asr_env_missing_as_typed_e
     # Bypass the real separation/tagger ladder (heavy models, desktop-only) -- the subject
     # under test is the ASR-load failure surfacing through the tool, not the ladder itself.
     def _fake_ladder(file, pcm, fs, *, tagger, engine, max_seconds):
-        return pcm, False  # "vocal stem" == the loud raw mix; build_lyrics's VAD gate stays live
+        return pcm  # "vocal stem" == the loud raw mix; build_lyrics's VAD gate stays live
 
     monkeypatch.setattr(reference_tools, "_vocal_stem_via_ladder", _fake_ladder)
 
@@ -919,3 +951,20 @@ def test_transcribe_lyrics_and_locate_lyric_end_to_end_on_ci_vocal(tmp_path, mon
     assert located.status == "ok"
     assert located.matches
     assert located.matches[0].score >= CFG.LYRIC_MATCH_MIN_SCORE
+
+
+@pytest.mark.parametrize("free_gb", [None, 4.0, 6.0, 7.5, 24.0])
+def test_a_dereverb_model_is_never_the_default_separator(monkeypatch, free_gb):
+    """Live, 2026-10-28: with the GPU busy, the 7 GB vocal model was filtered out and the
+    rank-1 5 GB dereverb model got the mix; it wrote "(reverb)"/"(noreverb)" and no vocals.
+    Dereverb cleans an isolated vocal, so it never separates a mix by default."""
+    from orpheus_mcp.tools import reference as ref
+
+    monkeypatch.setattr(ref.model_registry, "free_vram_gb", lambda: free_gb)
+    try:
+        entry = ref._resolve_separator_entry("vocals", None)
+    except SeparationError:
+        entry = None
+    assert entry is None or entry.task != "dereverb"
+    assert all(e.task != "dereverb" for e in ref._separator_registry_resolver(free_gb)("vocals"))
+    assert ref._resolve_separator_entry("vocals", "dereverb/anvuew").task == "dereverb"

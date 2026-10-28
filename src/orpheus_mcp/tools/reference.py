@@ -401,9 +401,13 @@ def get_chords(
 
 _STEM_SCHEMA_VERSION = 1
 
-# Every §4 task that can actually produce a stem — excludes tagger/transcription/chord/
-# lyrics-asr, which have no ``targets`` a separated stem could come from.
-_SEPARATOR_TASKS = ("multi-stem", "single-target", "dereverb", "drumkit-split")
+# Every §4 task that can pull a stem out of a MIX — excludes tagger/transcription/chord/
+# lyrics-asr, which have no ``targets`` a separated stem could come from, and dereverb, which
+# cleans an already-isolated vocal and can't take one out of a mix (live, 2026-10-28: with the
+# GPU busy, the 7 GB vocal model was filtered out and the rank-1 5 GB dereverb model was picked
+# for a mix; it wrote "(reverb)"/"(noreverb)" files and no vocals). A dereverb entry is still
+# reachable by an explicit ``model_id``, and descriptors find it via resolve_dereverb_entry.
+_SEPARATOR_TASKS = ("multi-stem", "single-target", "drumkit-split")
 
 
 def _resolve_separator_entry(target: str, model_id: str | None) -> ModelEntry:
@@ -427,7 +431,7 @@ def _resolve_separator_entry(target: str, model_id: str | None) -> ModelEntry:
         candidates.extend(model_registry.resolve(task, target, vram_free_gb=free))
     if not candidates:
         raise SeparationError(
-            f"No registry entry (multi-stem/single-target/dereverb/drumkit-split) "
+            f"No registry entry (multi-stem/single-target/drumkit-split) "
             f"produces target {target!r}."
         )
     return sorted(candidates, key=lambda e: e.rank)[0]
@@ -921,6 +925,9 @@ def _lyrics_meta(file: str, asr_model_id: str) -> dict:
         "verify_config_hash": cachefs.verify_config_hash(),
         "decoder": cachefs.decoder_for(file),
         "asr_model_id": asr_model_id,
+        # 2026-10-28: a mix-level "absent" verdict is checked on the vocal stem now, so a
+        # "no_vocals" cached under the old rule (the tagger alone) must not be served
+        "absent_check": "vocal-stem",
     }
 
 
@@ -1008,7 +1015,7 @@ def _vocal_stem_via_ladder(
     tagger: TaggerEngine,
     engine: SeparatorEngine | None,
     max_seconds: float,
-) -> tuple[Pcm | None, bool]:
+) -> Pcm:
     """Resolve the full-song vocal stem through the §6 ladder (``router.climb``, target
     ``"vocals"``, ``max_tier="T3"`` — the ``QUESTION_TIERS["lyric_navigate"]`` ceiling). A
     "T3" ceiling only ever reaches pre-flight (absent/exposure) + rank-1 (§6: every R1+
@@ -1018,14 +1025,13 @@ def _vocal_stem_via_ladder(
     / ``SeparationError``) propagates from ``climb`` uncaught — a typed, documented failure a
     future orchestrator translates into ``capped_by_missing_extra`` (§9), not swallowed here.
 
-    Returns ``(vocal_pcm, confirmed_absent)``. ``confirmed_absent=True`` (T2 pre-flight: the
-    vocal tagger classes never exceed the activity threshold anywhere in the song) means the
-    caller should skip VAD/ASR entirely and return ``no_vocals`` directly — cheap AND honest,
-    consistent with §14.1's own audio-level hallucination gate. Any other stem-less rung (the
-    rare pre-flight "exposed" case — a window where vocals are already isolated in the raw
-    mix) falls back to the RAW MIX ``pcm`` as ``vocal_pcm``; ``build_lyrics``'s own VAD gate
-    remains the final honesty backstop, so this can never fabricate lyrics from a genuinely
-    silent mix — it can only run ASR without the benefit of separation."""
+    Returns the vocal PCM for ``build_lyrics``, whose VAD gate is the honesty check (a silent
+    stem comes back ``no_vocals`` and ASR never runs). A T2 pre-flight "absent" verdict is not
+    trusted on its own: it reads the whole mix, where the tagger misses singing (see the
+    absent branch), so the stem is separated anyway. The rare pre-flight "exposed" case (a
+    window where vocals are already isolated in the raw mix) falls back to the RAW MIX ``pcm``;
+    the VAD gate still guards it, so this can never fabricate lyrics from a genuinely silent
+    mix — it can only run ASR without the benefit of separation."""
     from orpheus_mcp.analysis import router
 
     free = model_registry.free_vram_gb()
@@ -1047,11 +1053,18 @@ def _vocal_stem_via_ladder(
     )
 
     if outcome.rung == "absent":
-        return None, True
+        # The T2 verdict reads the whole mix, and the tagger hears singing in a dense mix poorly
+        # (live, 2026-10-28: a YuE2 take sung almost end to end peaked at Singing 0.16 against
+        # the 0.30 threshold, so its lyrics came back "no_vocals"). For lyrics, "absent" is
+        # checked on the vocal stem instead: one rank-1 separation, then build_lyrics' VAD gate
+        # decides, and a silent stem still comes back no_vocals without ASR running.
+        stem = separate_region(file, _VOCALS_TARGET, None, None, cache=fs, engine=engine,
+                               tagger=tagger)
+        return cachefs.decode(stem.stem_path)
     if outcome.stems is not None and _VOCALS_TARGET in outcome.stems:
         stem_path = outcome.stems[_VOCALS_TARGET].stem_path
-        return cachefs.decode(stem_path), False
-    return pcm, False  # "exposed" (or any other stem-less rung): best-effort on the raw mix
+        return cachefs.decode(stem_path)
+    return pcm  # "exposed" (or any other stem-less rung): best-effort on the raw mix
 
 
 def transcribe_lyrics(
@@ -1095,16 +1108,10 @@ def transcribe_lyrics(
     pcm = cachefs.decode(file)
     recon, _ = _recon_read_through(file, fs, pcm=pcm)
 
-    vocal_pcm, confirmed_absent = _vocal_stem_via_ladder(
+    vocal_pcm = _vocal_stem_via_ladder(
         file, pcm, fs, tagger=tagger_engine, engine=engine, max_seconds=budget
     )
-    if confirmed_absent:
-        result = LyricsResult(
-            status="no_vocals", language=None, aligned=False, words=[], lines=[], sections=[]
-        )
-    else:
-        assert vocal_pcm is not None
-        result = build_lyrics(vocal_pcm, recon, asr_engine)
+    result = build_lyrics(vocal_pcm, recon, asr_engine)
 
     _write_lyrics_cache(fs, file_hash, meta, result)
     return result

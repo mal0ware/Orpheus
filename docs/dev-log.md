@@ -29,6 +29,41 @@ glide is sung steadily and drifts 0.57 s, fixed in the stem afterwards.
   push the rest off their notes. `render_sketch` now leaves those words out (score mode only;
   `compose_melody` keeps every word) and says so.
 
+**The takes** (seed 8601, rendered once the owner's game freed the GPU; 97-115 s each for
+~230 s of audio, peak ~6 GB): take 1 (#8601) stopped by itself at 175 s, at the empty PA Hold,
+so it has no final chorus or outro; take 2 (#8602) sang the whole song; take 3 (#8603,
+`yue2_vocal_shift=0`) is 8601's low register, for comparison. The octave fix held: takes 1-2
+sit 0 semitones off the sheet, take 3 the intended -12. The words came through (take 2: 0.88-0.99
+word match per section against the lyrics, by Orpheus's own transcription).
+
+**YuE2 doesn't hold its score's tempo.** Take 2 ran steadily ahead (about -30 ms per second,
+~88.6 BPM against Q:86, 3 s early by 100 s), fell 3.7 s behind through the bridge and the PA
+Hold, and caught up again; take 3 strayed up to 8.7 s. One offset can't place a take like that.
+The scratch aligner (`align_v2.py`, a candidate Orpheus tool) maps the written melody onto the
+sung pitch with DTW (50 ms frames, pitch class + voicing), cuts the stem at breaths (and long
+phrases at their quietest point, pieces <= 2.5 s), and moves each piece to its bar on REAPER's
+own timeline (the 6/8 bridge and the slowing tail included), no stretching. After it, every 8 s
+window sits within about +-0.1 s (mostly +-40 ms), 75-95% of the sung pitch within a semitone of
+the sheet; the bridge is looser (50-67%). YuE2 also ad-libbed over the PA Hold (take 3 at
+-23 dBFS there), so bars 67-69 are silenced in the aligned stems.
+
+**More bugs, found checking the takes:**
+- **No track renaming.** The owner asked for clearer track names and Orpheus couldn't: now
+  `set_track_params(name=...)` (one undo step; refuses blank, `master`, numbers, GUID shapes and
+  duplicates, so name lookup stays unambiguous). The takes and the v1 leftovers are renamed.
+- **The default separator could be a dereverb model.** `_SEPARATOR_TASKS` included `dereverb`;
+  with the GPU busy (ASR in the same process) the 7 GB vocal model was filtered out and the rank-1
+  5 GB `dereverb/anvuew` got a mix, writing `(reverb)`/`(noreverb)` and no vocals. Dereverb
+  cleans an isolated vocal, so it's out of the default lists (an explicit `model_id` still works;
+  descriptors use `resolve_dereverb_entry`).
+- **`transcribe_lyrics` said "no_vocals" for a fully sung take.** The T2 pre-flight reads the
+  whole mix, and PANNs heard YuE2's singing at Singing 0.16 at most (threshold 0.30). A mix-level
+  "absent" is now checked on the separated vocal stem, where `build_lyrics`' VAD gate decides; the
+  lyrics cache meta gained `absent_check` so old "no_vocals" entries aren't served.
+- Not fixed, noted: the separation gates fail these stems (mix consistency -17 dB on YuE2 audio;
+  silence honesty uses the same tagger that misses singing), though pitch and words come through
+  clean. The gates need calibrating on sung material.
+
 ---
 
 ## 2026-10-28 — The lofi chorus, mixing and mastering "Attention, Please" (same branch)
