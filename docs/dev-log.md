@@ -64,6 +64,17 @@ the sheet; the bridge is looser (50-67%). YuE2 also ad-libbed over the PA Hold (
   silence honesty uses the same tagger that misses singing), though pitch and words come through
   clean. The gates need calibrating on sung material.
 
+**Mix v2** (`Mixes/Attention, Please - mix v2 (master).wav`): take 2, aligned, on a new "Lead
+Vocal" track from bar 5 with the intimate_vocal chain (ratio dialed to 3.03:1) plus a -2.5 dB
+high shelf at 7 kHz (the new voice, an octave up from 8601's, ran +11 dB over 8601's chorus at
+5-10 kHz); take 3 aligned on "Lead Vocal alt (take 3, low octave)" with the same chain, at
+-150 dB for A/B. The old 8601 vocal and the raw takes silenced, nothing deleted. Vocal -17.3 LUFS
+alone in chorus 1; limiter threshold -4.45 dB. **Whole song -13.9 LUFS, -1.3 dBTP**; chorus 1
+-13.0, final chorus -12.6, verses -15.1 / -13.5, bridge -14.1, outro -14.3.
+
+Owed: the owner's ears on mix v2 and on take 2 against take 3's low register; the aligner as an
+Orpheus tool (and `render_sketch` reporting how far a take drifted).
+
 ---
 
 ## 2026-10-28 — The lofi chorus, mixing and mastering "Attention, Please" (same branch)
