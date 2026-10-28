@@ -244,6 +244,11 @@ def resolve(
     # engine_status "no-engine" (D12): no engine we actually drive can load this checkpoint —
     # never route to it, regardless of how good its rank/benchmark looks on paper.
     candidates = [e for e in candidates if e.engine_status != "no-engine"]
+    # Same rule for an audio-separator entry with no audio_separator_model: that engine can't
+    # load it either (live, 2026-10-28: vocals/melroformer ranked first for "vocals" and every
+    # vocal separation failed), so the next runnable entry for the target is used instead.
+    candidates = [e for e in candidates
+                  if not (e.engine == "audio-separator" and not e.audio_separator_model)]
 
     if not allow_nc:
         candidates = [e for e in candidates if not _is_nc_licensed(e.license)]

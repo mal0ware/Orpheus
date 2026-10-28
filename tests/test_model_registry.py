@@ -159,10 +159,19 @@ def test_resolve_excludes_nc_licensed_entries_by_default():
     assert "drumsep" in ids
 
 
-def test_resolve_includes_nc_licensed_entries_when_opted_in():
-    results = resolve("drumkit-split", "kick", vram_free_gb=100.0, allow_nc=True)
-    ids = [e.id for e in results]
-    assert "drumkit-split/larsnet" in ids
+def test_resolve_includes_nc_licensed_entries_when_opted_in(monkeypatch):
+    # LarsNet itself has no engine that can run it yet (so resolve skips it either way); a
+    # runnable copy of it shows the licence gate on its own.
+    from orpheus_mcp.analysis import model_registry
+
+    entries = model_registry.load_registry(allow_unpinned=True)
+    lars = next(e for e in entries if e.id == "drumkit-split/larsnet")
+    runnable = lars.model_copy(update={"audio_separator_model": "larsnet.ckpt"})
+    monkeypatch.setattr(model_registry, "load_registry",
+                        lambda **_: [runnable if e.id == lars.id else e for e in entries])
+    with_nc = [e.id for e in resolve("drumkit-split", "kick", vram_free_gb=100.0, allow_nc=True)]
+    without = [e.id for e in resolve("drumkit-split", "kick", vram_free_gb=100.0)]
+    assert "drumkit-split/larsnet" in with_nc and "drumkit-split/larsnet" not in without
 
 
 def test_free_vram_gb_returns_none_without_cuda(monkeypatch):
@@ -375,3 +384,16 @@ def test_seed_registry_multi_stem_entries_carry_by_target_classes():
     assert drumsep_by_target["kick"] == ["Bass drum"]
     assert drumsep_by_target["snare"] == ["Snare drum"]
     assert "Snare drum" not in drumsep_by_target["kick"]  # the D13 bleed case, drum-component-scale
+
+
+def test_resolve_skips_audio_separator_entries_it_cannot_load():
+    # live 2026-10-28: vocals/melroformer (engine audio-separator, no audio_separator_model)
+    # ranked first for "vocals", so every vocal split failed. It must never be routed to.
+    from orpheus_mcp.analysis import model_registry
+
+    ids = [e.id for e in model_registry.resolve("single-target", "vocals", vram_free_gb=10.0)]
+    ids += [e.id for e in model_registry.resolve("multi-stem", "vocals", vram_free_gb=10.0)]
+    assert "vocals/melroformer" not in ids
+    for task in ("single-target", "multi-stem"):
+        for e in model_registry.resolve(task, "vocals", vram_free_gb=10.0):
+            assert not (e.engine == "audio-separator" and not e.audio_separator_model), e.id
