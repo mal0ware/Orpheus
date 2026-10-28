@@ -87,14 +87,16 @@ def export_yue2_score_impl(lead_sheet: LeadSheet) -> dict:
         errors = _check(out.abc)
         outs.append({"sections": part.sections, "start_bar": part.start_bar,
                      "tempo_bpm": part.tempo_bpm, "abc": out.abc, "lyrics": out.lyrics,
-                     "sidecar": out.sidecar, "reductions": out.reductions,
+                     "sidecar": out.sidecar, "vocal_shift": out.vocal_shift,
+                     "reductions": out.reductions,
                      "warnings": out.warnings + ([part.note] if part.note else []),
                      "valid": not errors, "errors": errors})
     if len(outs) <= 1:
         out = export_yue2(resolved)
         errors = _check(out.abc)
         return {"abc": out.abc, "lyrics": out.lyrics, "style": out.style,
-                "sidecar": out.sidecar, "reductions": out.reductions,
+                "sidecar": out.sidecar, "vocal_shift": out.vocal_shift,
+                "reductions": out.reductions,
                 "warnings": warnings + out.warnings + [p.note for p in parts if p.note],
                 "valid": not errors, "errors": errors}
     return {"abc": None, "lyrics": None, "style": resolved.style, "parts": outs,
@@ -149,15 +151,19 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG
 
     @mcp.tool(annotations=_RO)
     def import_yue2_score(
-        abc: str, sidecar: list[dict] | None = None, lyrics: str | None = None
+        abc: str, sidecar: list[dict] | None = None, lyrics: str | None = None,
+        style: str | None = None, vocal_shift: int | None = None,
     ) -> dict:
         """Read a YuE2 score (ABC in YuE2's dialect, e.g. one Orpheus exported or YuE2 planned)
         back into a LeadSheet. Accidentals follow YuE2's rule; syllables come from the export's
-        ``sidecar`` and lyric lines from its ``lyrics`` text when given. Read-only: pass the
+        ``sidecar`` and lyric lines from its ``lyrics`` text when given. Pass the request's
+        ``style``: YuE2 writes a male voice an octave above its sound, so the melody comes back
+        an octave down for one (``vocal_shift`` overrides, in semitones). Read-only: pass the
         result to arrange_lead_sheet to put it in REAPER."""
         from orpheus_mcp.notation.yue2_read import import_yue2
 
-        sheet, warnings = import_yue2(abc, sidecar, lyrics=lyrics)
+        sheet, warnings = import_yue2(abc, sidecar, lyrics=lyrics, style=style,
+                                      vocal_shift=vocal_shift)
         return {"lead_sheet": sheet.model_dump(), "warnings": warnings}
 
     @mcp.tool(annotations=_DESTRUCTIVE)

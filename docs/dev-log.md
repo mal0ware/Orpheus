@@ -4,6 +4,33 @@ A running record of what's built, what's verified, and where to pick up next. Ne
 
 ---
 
+## 2026-10-28 — Melody v2 and the full-song vocal: YuE2 sings a male voice an octave down
+
+The owner approved mix v1 and asked for the whole song sung: the "window" chorus locked, the
+v4 rhyme fixes kept, and a melody where rhyming lines land on the same beat. Melody v2 is in the
+song's `lead_sheet.json` (v1 kept as `lead_sheet.v1.json`): every sung section from Verse 1 to
+the Outro Tail, 559 notes, each rhyming pair on one rhythm (verse rhymes on beat 4, chorus
+rhymes on beat 3 and held, the 6/8 bridge's last four lines shortened to 1.5 bars so its rhymes
+fall on the third pulse of each phrase). One part from bar 5 to bar 90: the tail's 86 -> 70 BPM
+glide is sung steadily and drifts 0.57 s, fixed in the stem afterwards.
+
+**Two pipeline bugs found before rendering:**
+- **YuE2 sings a male voice an octave under the score.** Checking how far sketch 8601 sat from the
+  grid, its pitch was a steady 12 semitones under the sheet in every section, and a held G3 had its
+  fundamental at 98 Hz (G2) with harmonics at 196/294/392/490 Hz. YuE2's own plan for an "intimate
+  male voice" (spike run 1) is written at E4-E5. So YuE2's dialect writes a male voice an octave
+  above its sound, as a tenor part sits in treble clef, and every male sketch so far was sung an
+  octave low (8601's verse at G2-Eb3; the falsetto "please" never went up). `export_yue2` now
+  writes the melody `vocal_shift` semitones up: 12 when the style names a male voice and no female
+  one, `LeadSheet.yue2_vocal_shift` overrides; `import_yue2` / `import_yue2_score(style=...)` undo
+  it, so a planned score lands at the pitch it's sung. The sidecar's pitches are the score's.
+- **Words with no notes went to YuE2.** A score is sung note by note, but a section with lyrics and
+  no melody (the PA Hold's announcement) still sent its words, which YuE2 would fit in somewhere and
+  push the rest off their notes. `render_sketch` now leaves those words out (score mode only;
+  `compose_melody` keeps every word) and says so.
+
+---
+
 ## 2026-10-28 — The lofi chorus, mixing and mastering "Attention, Please" (same branch)
 
 The owner loved the cozy hip-hop/lofi beat YuE2 put under sketch 8601's chorus and asked for the

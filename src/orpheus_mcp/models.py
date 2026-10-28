@@ -654,6 +654,9 @@ class LeadSheet(BaseModel):
     tempo_bpm: float = Field(gt=0)
     style: str | None = None
     sections: list[LeadSheetSection]
+    # Semitones YuE2's score writes the melody above how it sounds. None: from ``style``, 12 for
+    # a male voice (YuE2 writes one an octave up, like a tenor part in treble clef), else 0.
+    yue2_vocal_shift: int | None = Field(default=None, ge=-24, le=24)
 
 
 class CompositionSpec(BaseModel):

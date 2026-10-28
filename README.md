@@ -196,11 +196,18 @@ replay file and its log.
 | `guidance` | how closely YuE2 follows the lyrics and style |
 | `melody_sampling`, `sound_sampling` | temperature, top-p, top-k, repetition penalty: how adventurous each stage is |
 | `adapters` | LoRA add-ons from `yue2.cpp/adapters`, each with a strength (`list_yue2_adapters`) |
-| `compose_melody` | YuE2 writes its own tune to your lyrics; `planned_score` comes back for `import_yue2_score` |
+| `compose_melody` | YuE2 writes its own tune to your lyrics; `planned_score` comes back for `import_yue2_score` (pass the same `style`) |
 | `replay_of` | re-sing an earlier sketch folder with a new seed or more steps, at the same bar |
 
 Each render takes about half its length on the 3080, and there is one per part, take and
 variation.
+
+Write the sheet's melody at the pitch you want to hear. YuE2 writes a male voice an octave above
+how it sounds, the way a tenor part sits in treble clef, so when the style names a male voice the
+score goes to YuE2 an octave up and the singer lands on your notes. Set `yue2_vocal_shift` on the
+sheet to override it (`0` sings a male voice an octave under the sheet). A section with lyrics but
+no melody, such as a PA announcement over a held chord, keeps its words in the sheet for the
+markers, but YuE2 isn't given them: it sings the score note by note.
 
 ## Settings
 

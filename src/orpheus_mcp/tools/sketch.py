@@ -92,7 +92,13 @@ def render_sketch_impl(
                              "set to music")
     else:
         for sec in chosen:
-            if not sec.melody_notes:
+            if sec.melody_notes:
+                continue
+            if sec.lyrics:
+                warnings.append(f"{sec.name} has lyrics but no melody, so YuE2 is not given its "
+                                "words (a score is sung note by note; words with no notes, "
+                                "such as a PA announcement, would push the rest off their notes)")
+            else:
                 warnings.append(f"no melody in {sec.name}: YuE2 has no tune to sing there")
     abc_sampling = _sampling(melody_sampling)
     semantic_sampling = _sampling(sound_sampling)
@@ -186,6 +192,7 @@ def render_sketch_impl(
         "lm_seed": head_track["parts"][0]["lm_seed"],
         "seed": head_track["parts"][0]["seed"],
         "reductions": [r for p in parts for r in p.score.reductions],
+        "vocal_shift": parts[0].score.vocal_shift,
         "warnings": warnings,
         "import_error": head["import_error"],
         "parts": [{"sections": p.part.sections, "start_bar": p.part.start_bar,
@@ -200,6 +207,10 @@ def render_sketch_impl(
 def _score(resolved: LeadSheet, settings: list[SectionSettings], part: ScorePart,
            style_text: str | None, compose: bool, warnings: list[str]) -> _Part:
     sub = part_sheet(resolved, part).model_copy(update={"style": style_text})
+    if not compose:  # words with no notes stay out of the lyrics (warned in render_sketch_impl)
+        sub = sub.model_copy(update={"sections": [
+            sec.model_copy(update={"lyrics": []}) if sec.lyrics and not sec.melody_notes else sec
+            for sec in sub.sections]})
     score = export_yue2(sub)
     if not compose:
         errors = check_yue2_abc(score.abc)
@@ -416,8 +427,14 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG
         - ``adapters``: LoRA add-ons from yue2.cpp's adapters folder, each with a scale
           (see list_yue2_adapters).
         - ``compose_melody``: YuE2 writes its own tune to the sheet's lyrics and style; the
-          result's ``planned_score`` is its score, which import_yue2_score turns into a lead
-          sheet for arrange_lead_sheet. Its timing follows YuE2's plan, not the bars.
+          result's ``planned_score`` is its score, which import_yue2_score (given the same
+          style) turns into a lead sheet for arrange_lead_sheet. Its timing follows YuE2's
+          plan, not the bars.
+
+        The sheet's melody is concert pitch. YuE2 writes a male voice an octave above its
+        sound, so for a style that names one the score is written an octave up and the voice
+        sings the sheet's notes (``vocal_shift`` says by how much; the sheet's
+        ``yue2_vocal_shift`` overrides).
         - ``replay_of``: an earlier sketch folder (``sketch_dir``) or its replay JSON, re-sung
           with a new ``seed`` and/or more ``steps`` onto a new track at the same bar; no
           lead_sheet needed.

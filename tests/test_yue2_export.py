@@ -188,3 +188,35 @@ def test_every_export_passes_the_checker_and_reads_back_the_same_notes(section, 
     score = parse_yue2_abc(out.abc)
     assert [(n.pitch, float(n.onset_q), float(n.duration_q)) for n in score.vocal] == [
         (n.pitch, n.start_beat, n.duration_beats) for n in melody]
+
+
+@pytest.mark.parametrize(("style", "shift"), [
+    ("piano pop, intimate male vocal, soft falsetto", 12),
+    ("indie folk, a boy singing", 12),
+    ("jazz, baritone crooner", 12),
+    ("lo-fi, female vocal", 0),
+    ("duet, male and female vocals", 0),   # two voices: written as they sound
+    ("piano pop, emotional", 0),           # no voice named
+    (None, 0),
+])
+def test_a_male_voice_is_written_an_octave_up(style, shift):
+    """YuE2 writes a male voice an octave above its sound (its own plan for a male voice sits
+    at E4-E5; it sang a concert-pitch G3 as G2), so the score moves the sheet's melody up."""
+    from orpheus_mcp.notation.yue2_abc import vocal_shift
+
+    assert vocal_shift(style) == shift
+    out = _export({"name": "Verse 1", "bars": 1, "chart": "C", "melody": "G3:h C4:h",
+                   "syllables": "hold on"}, style=style)
+    assert out.vocal_shift == shift
+    want = ['"C"G,8C8|', '"C"G8c8|'][shift == 12]
+    assert want in out.abc
+    assert [e["pitches"] for e in out.sidecar] == [[55 + shift], [60 + shift]]
+
+
+def test_the_sheet_can_set_the_shift_itself():
+    sheet = LeadSheet(key="C", tempo_bpm=88, style="male vocal", yue2_vocal_shift=0,
+                      sections=[LeadSheetSection(name="Verse", bars=1, chart="C",
+                                                 melody="G3:w", syllables="low")])
+    resolved, _ = resolve_lead_sheet(sheet)
+    out = export_yue2(resolved)
+    assert out.vocal_shift == 0 and '"C"G,16|' in out.abc

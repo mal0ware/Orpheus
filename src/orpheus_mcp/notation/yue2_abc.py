@@ -156,6 +156,25 @@ class Yue2Export:
     sidecar: list[dict]
     reductions: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    vocal_shift: int = 0  # semitones the score writes the melody above the sheet's pitches
+
+
+_MALE = re.compile(r"\b(male|man|boy|baritone|tenor)\b", re.IGNORECASE)
+_FEMALE = re.compile(r"\b(female|woman|girl|soprano|alto|mezzo)\b", re.IGNORECASE)
+
+
+def vocal_shift(style: str | None, given: int | None = None) -> int:
+    """Semitones between a melody as it sounds and as YuE2's dialect writes it: ``given`` when
+    set, else 12 when the style names a male voice and no female one, else 0.
+
+    YuE2 writes a male voice an octave above its sound, as a tenor part sits in treble clef: its
+    own plan for an "intimate male voice" spans E4-E5, and it sang Orpheus's concert-pitch G3 as
+    G2 (live, 2026-10-28, sketch 8601: a held G3 with its fundamental at 98 Hz, the whole take a
+    steady 12 semitones under the sheet)."""
+    if given is not None:
+        return given
+    text = style or ""
+    return 12 if _MALE.search(text) and not _FEMALE.search(text) else 0
 
 
 @dataclass
@@ -299,8 +318,11 @@ def export_yue2(sheet: LeadSheet) -> Yue2Export:
     Sections may change meter and key (spec 2026-10-27 §3): the change is written as ``M:`` /
     ``K:`` lines after both ``V:`` lines of the section's first group, as YuE2's dialect allows.
     ``L:`` is the finest grid any section needs. Tempo is the score's one ``Q:`` (the first
-    section's); a sheet that changes tempo is warned about here and split by ``split_parts``."""
+    section's); a sheet that changes tempo is warned about here and split by ``split_parts``.
+    The sheet's melody is concert pitch; the score writes it ``vocal_shift`` semitones up (an
+    octave for a male voice), and the sidecar's ``pitches`` are the score's."""
     warnings: list[str] = []
+    shift = vocal_shift(sheet.style, sheet.yue2_vocal_shift)
     settings = section_settings(sheet)
     if not settings:  # nothing to sing; keep the header valid for the checker to report on
         settings = [SectionSettings(0, "", 1, 0, (int(sheet.meter[0]), int(sheet.meter[1])),
@@ -330,7 +352,9 @@ def export_yue2(sheet: LeadSheet) -> Yue2Export:
         bar_q = st.meter[0] * 4 / st.meter[1]
         units = st.meter[0] * den // st.meter[1]
         section_bars.append((sec.name, sec.label or "verse", first_bar, sec.bars, st.meter, key))
-        vocal_notes += [(sec.name, offset, n) for n in sec.melody_notes]
+        vocal_notes += [(sec.name, offset,
+                         n.model_copy(update={"pitch": n.pitch + shift}) if shift else n)
+                        for n in sec.melody_notes]
         if sec.riff_to_ins:
             ins_notes += [(sec.name, offset, n) for n in sec.riff]
         for c in sec.chords:
@@ -387,7 +411,7 @@ def export_yue2(sheet: LeadSheet) -> Yue2Export:
         lyric_blocks.append("\n".join([LYRIC_TAGS[sec.label or "verse"], *body]))
     return Yue2Export(abc="\n".join(lines) + "\n", lyrics="\n\n".join(lyric_blocks),
                       style=sheet.style, sidecar=sidecar, reductions=reductions,
-                      warnings=warnings)
+                      warnings=warnings, vocal_shift=shift)
 
 
 # --------------------------------------------------------------------------- parts

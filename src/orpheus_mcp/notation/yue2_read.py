@@ -47,10 +47,15 @@ def _lyric_blocks(lyrics: str | None) -> list[tuple[str, list[str]]]:
 
 def import_yue2(
     abc: str, sidecar: list[dict] | None = None, *, lyrics: str | None = None,
-    title: str | None = None,
+    title: str | None = None, style: str | None = None, vocal_shift: int | None = None,
 ) -> tuple[LeadSheet, list[str]]:
     """A LeadSheet from a YuE2 score. Raises ``ValueError`` (with the checker's message) for a
-    score outside the dialect."""
+    score outside the dialect. The melody comes back at concert pitch: the score's notes less
+    ``vocal_shift`` (from ``style`` when not given: an octave for a male voice, as YuE2 writes
+    one an octave above its sound)."""
+    from orpheus_mcp.notation.yue2_abc import vocal_shift as shift_for
+
+    shift = shift_for(style, vocal_shift)
     abc = abc.replace('\r\n', '\n').replace('\r', '\n')  # files saved on Windows
     try:
         score = parse_yue2_abc(abc)
@@ -82,7 +87,11 @@ def import_yue2(
     melody: list[list[SheetNote]] = [[] for _ in spans]
     for i, n in enumerate(score.vocal):
         s = section_of(n.onset_q)
-        melody[s].append(SheetNote(pitch=n.pitch, start_beat=float(n.onset_q - spans[s][1]),
+        if not 0 <= n.pitch - shift <= 127:
+            raise ValueError(f"a melody note at pitch {n.pitch} is out of range once moved "
+                             f"{shift} semitones to concert pitch")
+        melody[s].append(SheetNote(pitch=n.pitch - shift,
+                                   start_beat=float(n.onset_q - spans[s][1]),
                                    duration_beats=float(n.duration_q),
                                    syllable=syllable_of.get(i)))
     riff: list[list[SheetNote]] = [[] for _ in spans]
@@ -118,5 +127,6 @@ def import_yue2(
     minor = key.endswith("m")
     sheet = LeadSheet(title=title, key=key[:-1] if minor else key,
                       mode="minor" if minor else "major",
-                      meter=score.meter, tempo_bpm=score.tempo_bpm, sections=sections)
+                      meter=score.meter, tempo_bpm=score.tempo_bpm, sections=sections,
+                      style=style, yue2_vocal_shift=vocal_shift)
     return sheet, warnings

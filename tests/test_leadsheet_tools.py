@@ -49,7 +49,9 @@ async def test_export_yue2_score_is_valid_and_parses_back(mcp_client):
     assert out["lyrics"].startswith("[Intro]\n\n[Verse]\nSomething in the way\n\n[Chorus]")
     score = parse_yue2_abc(out["abc"])
     assert [g.labels for g in score.groups] == [("intro",), ("verse",), ("chorus",)]
-    assert score.vocal[0].pitch == 69 and float(score.vocal[0].onset_q) == 8.0  # after 2 bars
+    # A4 at concert pitch, written an octave up: YuE2 writes a male voice above its sound
+    assert out["vocal_shift"] == 12
+    assert score.vocal[0].pitch == 81 and float(score.vocal[0].onset_q) == 8.0  # after 2 bars
     assert out["style"] == SHEET["style"]
     assert len(out["sidecar"]) == 11  # 9 verse syllables (the last one held) + 2 chorus
     assert out["sidecar"][8]["note_indices"] == [8, 9]  # "say" + its melisma

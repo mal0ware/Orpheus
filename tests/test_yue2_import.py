@@ -146,3 +146,21 @@ def test_windows_line_endings_are_normalised_on_import():
     abc = export_yue2(resolve_lead_sheet(sheet)[0]).abc.replace("\n", "\r\n")
     back, _ = import_yue2(abc)
     assert [n.pitch for n in back.sections[0].melody_notes] == [60]
+
+
+def test_a_male_voice_comes_back_at_concert_pitch():
+    """Export writes a male voice an octave up for YuE2; import with the same style undoes it,
+    so a planned score lands in REAPER where the voice sings it."""
+    sheet = LeadSheet(key="Eb", tempo_bpm=86, style="piano pop, male vocal", sections=[
+        LeadSheetSection(name="Chorus", bars=1, chart="Eb",
+                         melody="Bb3:s Bb3:s C4:e Bb3:s G3:s Bb3:e G3:h",
+                         syllables="I'm the boy by the win-dow")])
+    resolved, _ = resolve_lead_sheet(sheet)
+    out = export_yue2(resolved)
+    assert out.vocal_shift == 12
+    back, _ = import_yue2(out.abc, out.sidecar, lyrics=out.lyrics, style=sheet.style)
+    assert [n.pitch for n in back.sections[0].melody_notes] == [
+        n.pitch for n in resolved.sections[0].melody_notes]
+    assert back.style == sheet.style
+    raw, _ = import_yue2(out.abc, out.sidecar, lyrics=out.lyrics)   # no style: as written
+    assert raw.sections[0].melody_notes[0].pitch == 58 + 12   # Bb3 as the score writes it

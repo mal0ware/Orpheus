@@ -192,6 +192,20 @@ def test_compose_melody_needs_lyrics(run):
         run(sheet, compose_melody=True)
 
 
+def test_words_with_no_notes_are_not_given_to_yue2(run):
+    # a PA announcement over a held chord: the sheet keeps the words (for markers), YuE2 sings
+    # the score note by note, so it must not be handed words it has no notes for
+    data = json.loads(json.dumps(SHEET))
+    data["sections"].insert(1, {"name": "PA Hold", "label": "interlude", "bars": 1,
+                                "chart": "Ab---", "lyrics": ["(PA) Would the parent of a boy"]})
+    out = run(LeadSheet.model_validate(data), sections=["Verse 1", "PA Hold", "Chorus"], seed=5)
+    lyrics = _call(out["sketch_dir"])["request"]["lyrics"]
+    assert "Would the parent" not in lyrics
+    assert "[Interlude]" in lyrics and "Sun comes in sideways" in lyrics
+    assert any("PA Hold has lyrics but no melody" in w for w in out["warnings"])
+    assert not any("no melody in PA Hold" in w for w in out["warnings"])
+
+
 def test_every_sketch_folder_says_what_it_was(run):
     out = run(sections=["Bridge"], seed=4)
     meta = json.loads((Path(out["sketch_dir"]) / META_NAME).read_text(encoding="utf-8"))
