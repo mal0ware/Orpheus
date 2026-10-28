@@ -99,7 +99,8 @@ reference"). `compare_character` turns the difference between two sounds into co
   effects.
 - Audio: import your stems as time-locked tracks, render a track region to WAV, and clone a take
   onto new tracks (for doubles). `align_vocal_take` puts a sung take of a lead sheet on the
-  bars phrase by phrase, without stretching it (see "Lining a take up with the bars" below).
+  bars phrase by phrase, without stretching it, and `align_stem_take` puts the take's band stems
+  on the bars with REAPER's stretch markers (see "Lining a take up with the bars" below).
 - Instruments: Orpheus prefers instruments you have installed, and `suggest_free_vst` recommends
   free ones. An optional sound pack (`install_sound_pack`, about 24.5 MB) adds three public-domain
   FreePats instruments (guitar, bass, upright piano) that play through REAPER's own sampler.
@@ -259,6 +260,22 @@ line sung twice), are left out, and the result says where. On take 8602, 55 of 5
 windows land within 0.1 s of the melody. The exception is one held note in the first Tag, which
 the earlier hand alignment also missed. Inside a piece the take keeps its own pace, so
 in a steep ramp (90 to 70 BPM) its notes can sit up to about 0.2 s off at a piece's edges.
+
+A band never pauses, so its stems can't be cut at breaths. `align_stem_take` takes the same
+sketch WAV and lead sheet and puts the take's drums, bass, piano, guitar and other stems on
+REAPER's bars with REAPER's own stretch markers, pitch kept: a marker on every bar line at the
+moment of the take where that bar line was played, and one on every beat of a bar where REAPER
+ramps. All the stems share one fit, so they stay together, and the markers stay on the items
+where you can see and drag them. Where the bar lines were played comes from the vocal's notes
+against the written melody, fine-tuned to the drums' hits nearest each beat (an eighth in 6/8).
+A take with no melody is followed by its beats alone, counted from its first bar; listen to the
+first bars. Each stem gets a new track, 'Take #8602 · drums on the bars', and they share a
+folder; the unpacked '(YuE2 timing)' tracks stay as they are. It uses the stems unpack separated
+(or separates the take once) and writes `<sketch> stretch.json` with every bar line and marker.
+On take 8602's Chorus 1 in REAPER, the rendered drums sit a median 5 ms from REAPER's beats, 97%
+within 30 ms (left in YuE2's timing they started half a second late). `timing="beats"` only
+counts beats, and on the full 3-minute take it lost count by whole beats through the breaks, so
+keep it for short takes with no melody.
 
 Write the sheet's melody at the pitch you want to hear. YuE2 writes a male voice an octave above
 how it sounds, the way a tenor part sits in treble clef, so when the style names a male voice the

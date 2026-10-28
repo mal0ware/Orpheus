@@ -1621,7 +1621,8 @@ def _register_align(mcp: FastMCP) -> None:
           vocal stem; the vocal and the band were rendered together), then fine-tuned to the
           drums' onsets nearest each beat (or the mix's, with no drums); ``vocal``: the vocal
           alone; ``beats``: the beats alone, counted from the take's start as its first bar's
-          first beat (for a take with no melody; listen to the first bars).
+          first beat (for a short take with no melody: over a long take with breaks the count
+          can slip by whole beats; listen to the first bars).
 
         Adds one NEW track per stem, '<Take #seed> · <stem> on the bars' (coloured by role, at
         the stem's first marker, playing), and with two or more a folder '<Take #seed> · stems
