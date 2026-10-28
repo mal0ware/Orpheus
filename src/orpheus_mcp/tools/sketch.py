@@ -879,6 +879,220 @@ def _unpack_take(bridge, sheet: LeadSheet, label: str, track: dict, *,
             "sung_vs_written": compare, "parts": parts}
 
 
+# --------------------------------------------------------------------------- #
+# resing_section: one section re-sung in the take's voice and spliced in (2026-10-28)
+# --------------------------------------------------------------------------- #
+
+SOURCE_MARGIN_S = 0.15  # the take's own codes stop this far (score time) before the section
+MIN_SOURCE_S = 1.0  # less of the take than this to continue from, and it's sung fresh
+
+
+def _not_ready(resolved: LeadSheet, sec: LeadSheetSection, warnings: list[str]) -> list[str]:
+    """Why a section's words would land on the wrong notes: its syllables spell other words
+    than its lyrics (lines rewritten, notes not), or it has more or fewer syllables than notes."""
+    from orpheus_mcp.notation import lyric_fit as lf
+
+    problems = []
+    if lf.syllable_words(sec.syllables or "") != [w for ln in sec.lyrics for w in lf.words(ln)]:
+        problems.append("its syllables spell other words than its lyrics (the lines were "
+                        "rewritten, the notes weren't): run fit_lyrics and put its melody and "
+                        "syllables in the sheet first")
+    problems += [w.split(": ", 1)[1] for w in warnings
+                 if w.startswith(f"{sec.name}: ") and ("notes but" in w or "runs past" in w)]
+    return problems
+
+
+def _take_warp(path: Path) -> tuple[np.ndarray, np.ndarray] | None:
+    """A take's own warp (sung seconds, score seconds) from the aligned file's JSON beside it
+    (render_sketch's unpack and align_vocal_take write one), when there is one."""
+    for cand in sorted(path.parent.glob(f"{path.stem}{ALIGNED_SUFFIX}*.json"), reverse=True):
+        try:
+            data = json.loads(cand.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if Path(str(data.get("file", ""))).name == path.name and data.get("warp"):
+            pairs = np.array(data["warp"], dtype=float)
+            return pairs[:, 0], pairs[:, 1]
+    return None
+
+
+def resing_section_impl(
+    bridge, sheet: LeadSheet, section: str, take: str | Path, *, vocal_track: str,
+    midi_track: str | None = None, seed: int | None = None, check_fit: bool = True,
+    install: yue2.Yue2Install | None = None, separator: Separator | None = None,
+    pitch_tracker: PitchTracker | None = None,
+) -> dict:
+    """Checks first (the take, the section, its fit), then where the section starts in the
+    take as sung, one continuation render, its vocal lined up, the splice into
+    ``vocal_track``'s item (one undo step), and the sung MIDI updated for the section."""
+    import soundfile as sf
+
+    from orpheus_mcp.analysis import take_unpack as tu
+
+    path = Path(take)
+    meta = _sketch_meta(path)
+    if meta is None:
+        raise ValueError(f"{path} isn't a render_sketch take (no sketch.json beside it)")
+    resolved, warnings = resolve_lead_sheet(sheet)
+    settings = section_settings(resolved)
+    names = [s.name for s in resolved.sections]
+    sung = [str(s) for s in meta.get("sections") or []]
+    target = next((n for n in sung if n.casefold() == section.casefold()), None)
+    if target is None:
+        raise ValueError(f"{path.name} sang {', '.join(sung)}, not {section}")
+    if any(n not in names for n in sung):
+        raise ValueError("the sheet has no section named "
+                         + ", ".join(n for n in sung if n not in names))
+    first, t_idx = names.index(sung[0]), names.index(target)
+    sec = resolved.sections[t_idx]
+    if not sec.melody_notes:
+        raise ValueError(f"{target} has no melody to sing")
+    if check_fit:
+        problems = _not_ready(resolved, sec, warnings)
+        if problems:
+            raise ValueError(f"{target} isn't ready to sing: " + "; ".join(problems)
+                             + " (check_fit=False sings it anyway)")
+    score_parts = split_parts(resolved, first, t_idx + 1)
+    if len(score_parts) != 1:
+        raise ValueError(f"the sheet changes tempo between {sung[0]} and {target}, so the take "
+                         "can't be continued across it; re-sing a section of one tempo")
+    if not bridge.call("get_track_items", track=vocal_track)["items"]:
+        raise ValueError(f"{vocal_track} has no items to splice into")
+
+    replay = path.parent / str(meta.get("replay") or "")
+    tokens, style = None, resolved.style
+    if replay.is_file():
+        data = json.loads(replay.read_text(encoding="utf-8"))
+        tokens = str(data.get("semantic_tokens") or "") or None
+        style = data.get("style") or style
+    lm_seed = int(seed if seed is not None else meta.get("lm_seed") or 0)
+    noise = int(meta.get("seed") or lm_seed)
+    bpm = float(round(score_parts[0].tempo_bpm))
+
+    melody = va.written_melody(sheet, first, t_idx + 1, bpm=bpm)
+    span = next(s for s in melody.sections if s.name == target)
+    first_note = min(n.start_s for n in melody.notes if span.start_s <= n.start_s < span.end_s)
+    score_cut = max(0.0, min(span.start_s, first_note) - SOURCE_MARGIN_S)
+    sung_cut = 0.0
+    if t_idx > first and tokens:
+        warp = _take_warp(path)
+        if warp is None:  # the take has never been lined up: do it now (it writes the JSON)
+            done = _align_core(bridge, path, sheet, sections=sung, separator=separator,
+                               pitch_tracker=pitch_tracker)
+            warp = (done.alignment.warp.sung_s,
+                    done.alignment.warp.score_of(done.alignment.warp.sung_s))
+        sung_cut = float(np.interp(score_cut, warp[1], warp[0]))
+    continued = sung_cut >= MIN_SOURCE_S
+    if not continued:
+        warnings.append(f"{target} is the first thing {path.name} sang (or it has no replay "
+                        "codes), so there's nothing of the take to continue from: it's sung "
+                        "fresh with the take's seeds, and the voice may differ")
+
+    part = _score(resolved, settings, score_parts[0], style, False, warnings)
+    rest_s = span.end_s - (score_cut if continued else 0.0)
+    request = yue2.build_request(
+        style=style or "", lyrics=part.score.lyrics, abc=part.score.abc, cot=part.cot,
+        duration=(sung_cut if continued else 0.0) + rest_s + TAIL_S, lm_seed=lm_seed,
+        seed=noise, source_tokens=tokens if continued else None, source_start=0.0,
+        source_end=sung_cut if continued else None)
+    install = install or yue2.find_install()
+    label = f"{target} re-sung"
+    result = yue2.render(install, request, _new_dir(lm_seed), f"{_safe(label)} #{lm_seed}")
+    (result.wav.parent / META_NAME).write_text(json.dumps({
+        "label": label, "sections": names[first:t_idx + 1],
+        "start_bar": settings[first].start_bar, "tempo_bpm": score_parts[0].tempo_bpm,
+        "part": 1, "variation": 1, "lm_seed": result.lm_seed, "seed": result.seed,
+        "wav": result.wav.name, "replay": result.replay.name if result.replay else None,
+        "resung_from": str(path), "continued_from_s": round(sung_cut, 3) if continued else None,
+    }, indent=2), encoding="utf-8")
+
+    new = _align_core(bridge, result.wav, sheet, sections=names[first:t_idx + 1],
+                      separator=separator, pitch_tracker=pitch_tracker)
+    warnings += new.result["warnings"]
+    st = settings[t_idx]
+    start_s = float(new.tmap.time_at_quarters(new.melody.quarters_at_bar(st.start_bar))[0])
+    end_s = float(new.tmap.time_at_quarters(
+        new.melody.quarters_at_bar(st.start_bar + st.bars))[0])
+    items = [it for it in bridge.call("get_track_items", track=vocal_track)["items"]
+             if not it.get("midi") and it.get("file")]
+
+    def overlap(it: dict) -> float:
+        return min(end_s, it["position_s"] + it["length_s"]) - max(start_s, it["position_s"])
+
+    item = max(items, key=overlap, default=None)
+    if item is None or overlap(item) <= 0:
+        raise ValueError(f"no audio item on {vocal_track} plays bars {st.start_bar}-"
+                         f"{st.start_bar + st.bars - 1}; the re-sung take is at {result.wav}")
+    old, old_sr = sf.read(str(item["file"]), always_2d=True, dtype="float64")
+    fresh, sr = new.alignment.audio, new.alignment.sr
+    if sr != old_sr:
+        import librosa
+
+        fresh = np.stack([librosa.resample(fresh[:, c], orig_sr=sr, target_sr=old_sr)
+                          for c in range(fresh.shape[1])], axis=1)
+    old_start = item["position_s"] - item.get("start_offset_s", 0.0)
+    # the new section may ring on past where the old file stops (a last section): room for it
+    need = int(np.ceil((max(end_s + tu.SPLICE_BEFORE_S,
+                            new.alignment.start_s + len(fresh) / old_sr) - old_start) * old_sr))
+    longer = need > len(old)
+    if longer:
+        old = np.concatenate([old, np.zeros((need - len(old), old.shape[1]))])
+    spliced, cut_a, cut_b = tu.splice(old, fresh, old_sr, old_start_s=old_start,
+                                      new_start_s=new.alignment.start_s, start_s=start_s,
+                                      end_s=end_s)
+    src = Path(str(item["file"]))
+    out_wav = _free_path(src.with_name(f"{src.stem} - {_safe(target)} re-sung.wav"))
+    sf.write(str(out_wav), spliced.astype(np.float32), old_sr, subtype="FLOAT")
+    params: dict = {"track": vocal_track, "item_index": int(item["index"]), "file": str(out_wav)}
+    if longer:
+        params["length_s"] = len(spliced) / old_sr - item.get("start_offset_s", 0.0)
+    swapped = bridge.call("replace_item_source", **params)
+
+    a = new.alignment
+    notes = tu.sung_notes(a.pitch, va.PITCH_FPS, a.audio, a.sr)
+    q0 = new.tmap.quarters_at_time(np.array([a.start_s + n.start_s for n in notes]))
+    q1 = new.tmap.quarters_at_time(np.array([a.start_s + n.end_s for n in notes]))
+    qa, qb = (float(x) for x in new.tmap.quarters_at_time(np.array([cut_a, cut_b])))
+    mine = [(float(s), float(e), n) for n, s, e in zip(notes, q0, q1, strict=True)
+            if qa <= s < qb]
+    written = [w for w in _written_by_section(new.melody) if w[0] == target]
+    rows = tu.compare_to_written([(s, e, n.pitch) for s, e, n in mine], written)
+    midi_written = None
+    if midi_track:
+        origin = float(bridge.call("get_bar_time", bar=new.melody.start_bar)["qn"])
+        old_notes = bridge.call("get_track_midi", track=midi_track).get("notes") or []
+        keep = [{"pitch": int(n["pitch"]), "start_beat": float(n["start_beat"]),
+                 "duration_beats": float(n["duration_beats"]),
+                 "velocity": int(n.get("velocity") or 90)} for n in old_notes
+                if not origin + qa <= float(n["start_beat"]) < origin + qb]
+        add = [{"pitch": n.pitch, "start_beat": round(origin + s, 4),
+                "duration_beats": round(max(0.05, e - s), 4), "velocity": n.velocity}
+               for s, e, n in mine]
+        bridge.call("clear_track_midi", track=midi_track)
+        allnotes = sorted(keep + add, key=lambda x: x["start_beat"])
+        for i in range(0, len(allnotes), MIDI_CHUNK):
+            bridge.call("insert_midi_notes", track=midi_track,
+                        notes=allnotes[i:i + MIDI_CHUNK], at_bar=1)
+        midi_written = len(add)
+
+    return {
+        "section": target, "take": str(path), "continued": continued,
+        "continued_from_s": round(sung_cut, 3) if continued else None,
+        "render": {"wav": str(result.wav), "render_s": round(result.render_s, 2),
+                   "audio_s": result.audio_s, "lm_seed": result.lm_seed, "seed": result.seed},
+        "aligned_wav": new.result["aligned_wav"],
+        "splice": {"track": vocal_track, "file": str(out_wav), "old_file": swapped["old_file"],
+                   "cut_s": [cut_a, cut_b],
+                   "cut_bars": [new.tmap.bar_at(cut_a), new.tmap.bar_at(cut_b)]},
+        "sung_vs_written": [{"section": r.section, "written_notes": r.written,
+                             "same_note": r.same, "semitone_off": r.semitone_off,
+                             "octave_off": r.octave_off, "not_sung": r.not_sung,
+                             "same_share": round(r.same_share, 2)} for r in rows],
+        "drift_after": new.result["drift_after"], "midi_notes_written": midi_written,
+        "warnings": warnings,
+    }
+
+
 def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG001
     import importlib.util
 
@@ -973,6 +1187,38 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG
             melody_sampling=melody_sampling, sound_sampling=sound_sampling, adapters=adapters,
             compose_melody=compose_melody, replay_of=replay_of, measure_drift=measure_drift,
             unpack=unpack)
+
+    @mcp.tool(annotations=_DESTRUCTIVE)
+    def resing_section(
+        lead_sheet: LeadSheet,
+        section: str,
+        take: str,
+        vocal_track: str,
+        midi_track: str | None = None,
+        seed: Annotated[int, Field(ge=0, lt=2**31)] | None = None,
+        check_fit: bool = True,
+    ) -> dict:
+        """Re-sing ONE section of an earlier take after its lyrics changed, in the take's own
+        voice, and splice it into the vocal the project already plays. ``take``: the take's
+        WAV (a render_sketch result's ``wav``, which has its sketch.json and replay beside it);
+        ``vocal_track``: the track whose audio item holds that take's vocal on the bars (the
+        unpacked '· vocal on the bars', or a lead vocal track with its own effects);
+        ``midi_track``: the take's sung-melody MIDI track, updated for the section.
+
+        The sheet must already carry the section's new lyrics, melody and syllables (run
+        fit_lyrics and write its proposal in first, with the owner's yes); with ``check_fit``
+        a section whose syllables don't spell its lyrics, or don't match its notes, is refused
+        before any render. YuE2 then continues the take from just before the section (its own
+        codes, so the same voice and sound) through the section's new words; the new vocal is
+        separated, lined up on REAPER's bars, and spliced in at the quietest moment near each
+        edge with 30 ms crossfades. The splice replaces the item's audio in one undo step
+        (Ctrl+Z puts the old take back) and keeps the track's effects and fader. If the
+        section is the first the take sang, there is nothing to continue from: it is sung
+        fresh with the take's seeds, and the voice may differ (warned). About a minute or two,
+        mostly the render of the take up to the section. Ask the user first."""
+        return resing_section_impl(BridgeClient(), lead_sheet, section, take,
+                                   vocal_track=vocal_track, midi_track=midi_track, seed=seed,
+                                   check_fit=check_fit)
 
     @mcp.tool(annotations=_RO)
     def list_yue2_adapters() -> dict:

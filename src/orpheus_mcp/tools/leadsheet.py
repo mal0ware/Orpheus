@@ -140,6 +140,31 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG
         return {"lead_sheet": resolved.model_dump(), "warnings": warnings}
 
     @mcp.tool(annotations=_RO)
+    def fit_lyrics(lead_sheet: LeadSheet, section: str, lyrics: list[str]) -> dict:
+        """Check new ``lyrics`` (one line per old line) for ``section`` against its melody
+        before it is re-sung: each line's syllables against the notes its old line had (words
+        the sheet already splits counted as it does, others by spelling rules, listed in
+        ``guessed``), and whether lines that rhymed still do (``rhyme`` / ``near`` / ``no``,
+        a spelling-based hint for the owner's ear). A line one syllable long or short gets a
+        proposal: its longest note split in two, or two short neighbours merged, never its last
+        note (the rhyme). Returns each line, ``fits``, and ``proposed`` (lyrics, melody and
+        syllables for the section) when it could be fitted. Read-only: show the owner the
+        changes, and write them into the sheet only with their yes."""
+        from orpheus_mcp.notation.lyric_fit import fit_section
+
+        fit = fit_section(lead_sheet, section, lyrics)
+        return {
+            "section": fit.section, "fits": fit.fits, "fitted": fit.fitted,
+            "lines": [{"line": ln.line, "text": ln.text, "syllables": ln.syllables,
+                       "notes": ln.notes, "fits": ln.fits, "guessed": ln.guessed,
+                       "rhyme_word": ln.rhyme_word, "rhymes_with": ln.partner,
+                       "rhyme": ln.rhyme, "change": ln.change} for ln in fit.lines],
+            "proposed": ({"lyrics": fit.lyrics, "melody": fit.melody,
+                          "syllables": fit.syllables} if fit.fitted else None),
+            "warnings": fit.warnings,
+        }
+
+    @mcp.tool(annotations=_RO)
     def export_yue2_score(lead_sheet: LeadSheet) -> dict:
         """The LeadSheet as a YuE2 request: the ABC score in YuE2's dialect, the lyrics text,
         the style text, a sidecar mapping each syllable to its notes, chord simplifications,

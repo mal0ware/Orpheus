@@ -228,6 +228,75 @@ def voice_effects(audio: np.ndarray, sr: int, pitch: np.ndarray,
     return sorted(effects, key=lambda x: x.start_s)
 
 
+SPLICE_BEFORE_S = 0.6  # a cut near a section's start may land this far before it
+SPLICE_AFTER_S = 0.4  # or this far into it (and the mirror at its end)
+SPLICE_FADE_S = 0.03
+
+
+def _quietest(sigs: list[tuple[np.ndarray, float]], sr: int, t0: float, t1: float) -> float:
+    """The project time in [t0, t1] where the louder of the signals (each (audio, start_s)) is
+    quietest over 20 ms, in 10 ms steps."""
+    win = int(0.02 * sr)
+    best_t, best = (t0 + t1) / 2.0, np.inf
+    for t in np.arange(t0, t1, 0.01):
+        level = 0.0
+        for audio, start in sigs:
+            i = int(round((t - start) * sr))
+            seg = audio[max(0, i):max(0, i + win)] if i + win > 0 else audio[:0]
+            if len(seg):
+                level = max(level, float(np.sqrt(np.mean(np.asarray(seg, dtype=np.float64) ** 2))))
+        if level < best - 1e-12:
+            best, best_t = level, float(t)
+    return best_t
+
+
+def splice(old: np.ndarray, new: np.ndarray, sr: int, *, old_start_s: float, new_start_s: float,
+           start_s: float, end_s: float) -> tuple[np.ndarray, float, float]:
+    """``old`` (audio laid from ``old_start_s`` on the project's timeline) with the stretch from
+    ``start_s`` to ``end_s`` replaced by ``new`` (laid from ``new_start_s``): each cut at the
+    quietest 20 ms of either signal near its edge (from 0.6 s outside the section to 0.4 s
+    inside it), with 30 ms equal-power crossfades. Same sample rate and channels; returns the
+    spliced audio, as long as ``old``, and the two cut times."""
+    a = np.asarray(old, dtype=np.float64)
+    b = np.asarray(new, dtype=np.float64)
+    if a.ndim == 1:
+        a = a[:, None]
+    if b.ndim == 1:
+        b = b[:, None]
+    if b.shape[1] != a.shape[1]:
+        b = np.repeat(b[:, :1], a.shape[1], axis=1)
+    sigs = [(a, old_start_s), (b, new_start_s)]
+    cut_a = _quietest(sigs, sr, start_s - SPLICE_BEFORE_S, start_s + SPLICE_AFTER_S)
+    cut_b = _quietest(sigs, sr, end_s - SPLICE_AFTER_S, end_s + SPLICE_BEFORE_S)
+    out = a.copy()
+    n = len(out)
+    i_a = int(round((cut_a - old_start_s) * sr))
+    i_b = int(round((cut_b - old_start_s) * sr))
+    i_a, i_b = max(0, min(n, i_a)), max(0, min(n, i_b))
+    piece = np.zeros((max(0, i_b - i_a), a.shape[1]))
+    j_a = int(round((cut_a - new_start_s) * sr))
+    lo, hi = max(0, -j_a), min(len(piece), len(b) - j_a)
+    if hi > lo:
+        piece[lo:hi] = b[j_a + lo:j_a + hi]
+    out[i_a:i_b] = piece
+    f = max(1, int(SPLICE_FADE_S * sr))
+    ramp = np.linspace(0.0, np.pi / 2.0, f)[:, None]
+    for edge, into_new in ((i_a, True), (i_b, False)):
+        s0, s1 = max(0, edge - f // 2), min(n, edge - f // 2 + f)
+        if s1 <= s0:
+            continue
+        k = np.arange(s0, s1)
+        r = ramp[:s1 - s0]
+        old_part = a[k]
+        jj = k + int(round((old_start_s - new_start_s) * sr))  # the same moment in ``new``
+        new_part = np.zeros_like(old_part)
+        ok = (jj >= 0) & (jj < len(b))
+        new_part[ok] = b[jj[ok]]
+        w_new, w_old = (np.sin(r), np.cos(r)) if into_new else (np.cos(r), np.sin(r))
+        out[s0:s1] = old_part * w_old + new_part * w_new
+    return out, round(cut_a, 3), round(cut_b, 3)
+
+
 @dataclass(frozen=True)
 class SectionMatch:
     section: str

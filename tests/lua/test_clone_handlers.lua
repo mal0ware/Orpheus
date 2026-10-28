@@ -701,5 +701,41 @@ local r12g = call("set_envelope_points", { track = "vox", envelope = "volume",
   points = big })
 ok(tostring(r12g.error):find("too many envelope points"), "cap message")
 
+-- --------------------------------------------------------------------------- --
+-- 13. get_track_items / replace_item_source (2026-10-28, re-singing one section): read a
+--     track's items, then point an audio item at a new file, keeping the item where it is.
+-- --------------------------------------------------------------------------- --
+reset()
+local vtr = new_track("Lead Vocal")
+local vit = add_audio_item(vtr, "C:/takes/my_take.wav", 13.333, 1.5, 0.0)
+add_midi_item(vtr, 20.0)
+local r13 = call("get_track_items", { track = "Lead Vocal" })
+eq(r13.ok, true, "get_track_items ok")
+eq(#r13.result.items, 2, "both items listed")
+eq(r13.result.items[1].file, "C:/takes/my_take.wav", "audio item: its file")
+approx(r13.result.items[1].position_s, 13.333, "audio item: its position")
+eq(r13.result.items[2].midi, true, "a MIDI item says so, with no file")
+eq(r13.result.items[2].file, nil, "no file on a MIDI item")
+
+local r13a = call("replace_item_source", { track = "Lead Vocal", item_index = 0,
+                                          file = "C:/takes/other.wav", length_s = 3.25 })
+eq(r13a.ok, true, "replace_item_source ok: " .. tostring(r13a.error))
+eq(vit.takes[1].source.file, "C:/takes/other.wav", "the take plays the new file")
+eq(r13a.result.old_file, "C:/takes/my_take.wav", "result: the old file")
+approx(vit.pos, 13.333, "the item stays where it was")
+approx(vit.len, 3.25, "length set when given")
+eq(proj.undo_descs[#proj.undo_descs].desc, "Orpheus: new audio on Lead Vocal", "one undo block")
+eq(proj.destroyed_sources, 1, "the old source is released")
+
+for _, bad in ipairs({
+  { track = "Lead Vocal", item_index = 1, file = "C:/takes/other.wav" },   -- the MIDI item
+  { track = "Lead Vocal", item_index = 5, file = "C:/takes/other.wav" },   -- no such item
+  { track = "Lead Vocal", item_index = 0, file = "C:/takes/missing.wav" }, -- can't open
+}) do
+  local r = call("replace_item_source", bad)
+  eq(r.ok, false, "refused: item " .. bad.item_index .. " " .. bad.file)
+end
+eq(vit.takes[1].source.file, "C:/takes/other.wav", "refusals leave the item alone")
+
 print(string.format("lua clone handlers: %d passed, %d failed", passed, failed_count))
 os.exit(failed_count == 0 and 0 or 1)

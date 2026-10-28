@@ -136,12 +136,18 @@ def build_request(*, style: str, lyrics: str, abc: str, cot: str, duration: floa
                   lm_seed: int, seed: int, compose: bool = False, steps: int | None = None,
                   cfg_scale: float | None = None, abc_sampling: dict | None = None,
                   semantic_sampling: dict | None = None,
-                  adapters: list[dict] | None = None) -> dict:
+                  adapters: list[dict] | None = None, source_tokens: str | None = None,
+                  source_start: float = 0.0, source_end: float | None = None) -> dict:
     """The request JSON for one sketch. A sketch sings the owner's own score (``abc`` present,
     ``cot`` ``full`` or ``melody``), or with ``compose`` lets YuE2 write the tune to the owner's
     lyrics (empty ``abc``, ``cot`` ``full``; spec 2026-10-27 §4). Seeds are explicit so the
     sketch can be named and replayed. The other fields are sent only when given, so a default
-    sketch is exactly the request it always was."""
+    sketch is exactly the request it always was.
+
+    ``source_tokens`` (an earlier take's semantic stream, from its replay JSON) with
+    ``source_start``/``source_end`` (seconds of that take) is yue2.cpp's continuation: the new
+    song opens with that stretch of the old one and YuE2 writes on from there, in its voice
+    (2026-10-28, re-singing one section)."""
     if compose:
         if abc.strip():
             raise ValueError("compose lets YuE2 write the score, so abc must be empty")
@@ -178,6 +184,14 @@ def build_request(*, style: str, lyrics: str, abc: str, cot: str, duration: floa
     if adapters:
         request["adapters"] = [{"name": str(a["name"]), "scale": float(a.get("scale", 1.0))}
                                for a in adapters]
+    if source_tokens is not None:
+        if not str(source_tokens).strip():
+            raise ValueError("source_tokens is empty: give the earlier take's semantic stream")
+        end = -1.0 if source_end is None else float(source_end)
+        if source_start < 0 or (end >= 0 and end <= source_start):
+            raise ValueError("source_end must come after source_start (seconds of the take)")
+        request.update(source_tokens=str(source_tokens), source_start=float(source_start),
+                       source_end=end)
     return request
 
 

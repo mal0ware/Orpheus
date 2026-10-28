@@ -99,3 +99,26 @@ def test_quarters_at_time_undoes_the_time_map_through_a_ramp():
     tmap = va.ProjectTimeMap(bars, bpm=90.0)
     q = np.array([0.0, 1.5, 4.0, 9.25, 11.9, 12.0, 14.0])
     assert tmap.quarters_at_time(tmap.time_at_quarters(q)) == pytest.approx(q, abs=1e-3)
+
+
+def test_splice_replaces_a_section_and_cuts_where_it_is_quiet():
+    sr = 8000
+    t = np.arange(int(10 * sr)) / sr
+    old = 0.3 * np.sin(2 * np.pi * 220 * t)
+    old[int(3.85 * sr):int(4.05 * sr)] = 0.0  # a breath just before the section (at 4 s)
+    old[int(7.1 * sr):int(7.3 * sr)] = 0.0  # and one just after it ends (at 7 s)
+    new = 0.3 * np.sin(2 * np.pi * 330 * np.arange(int(6 * sr)) / sr)  # laid from 2.5 s
+    new[int((3.85 - 2.5) * sr):int((4.05 - 2.5) * sr)] = 0.0
+    new[int((7.1 - 2.5) * sr):int((7.3 - 2.5) * sr)] = 0.0
+    out, cut_a, cut_b = tu.splice(old, new, sr, old_start_s=0.0, new_start_s=2.5,
+                                  start_s=4.0, end_s=7.0)
+    assert out.shape == (len(old), 1)
+    assert 3.85 <= cut_a <= 4.05 and 7.1 <= cut_b <= 7.3  # the cuts land in the breaths
+
+    def freq(t0):
+        seg = out[int(t0 * sr):int((t0 + 0.2) * sr), 0]
+        return np.fft.rfftfreq(len(seg), 1 / sr)[int(np.argmax(np.abs(np.fft.rfft(seg))))]
+    assert freq(2.0) == pytest.approx(220, abs=6)   # the old take before
+    assert freq(5.5) == pytest.approx(330, abs=6)   # the new section
+    assert freq(8.5) == pytest.approx(220, abs=6)   # the old take after
+    assert np.max(np.abs(np.diff(out[:, 0]))) < 0.3  # no click at either cut

@@ -2089,6 +2089,67 @@ HANDLERS.set_track_color = function(p)
   return { track_guid = reaper.GetTrackGUID(tr), color = "#" .. hexs:upper() }
 end
 
+-- get_track_items — a track's items: position, length, and for audio the take's start offset
+-- and source file (2026-10-28: re-singing a section splices into the vocal a track plays).
+HANDLERS.get_track_items = function(p)
+  local tr, rerr = resolve_track(p.track)
+  if not tr then err(rerr) end
+  local items = {}
+  for i = 0, reaper.CountTrackMediaItems(tr) - 1 do
+    local item = reaper.GetTrackMediaItem(tr, i)
+    local take = reaper.GetActiveTake(item)
+    local midi = take ~= nil and reaper.TakeIsMIDI(take) == true
+    local entry = { index = i, midi = midi,
+                    position_s = reaper.GetMediaItemInfo_Value(item, "D_POSITION"),
+                    length_s = reaper.GetMediaItemInfo_Value(item, "D_LENGTH") }
+    if take and not midi then
+      local src = reaper.GetMediaItemTake_Source(take)
+      entry.file = src and reaper.GetMediaSourceFileName(src, "") or ""
+      entry.start_offset_s = reaper.GetMediaItemTakeInfo_Value(take, "D_STARTOFFS")
+    end
+    items[#items + 1] = entry
+  end
+  return { track_guid = reaper.GetTrackGUID(tr), items = items }
+end
+
+-- replace_item_source — point one audio item's take at another file (a spliced vocal),
+-- keeping the item on its track, so the track's effects and fader still apply; position,
+-- length and start offset move only when given. One undo block: Ctrl+Z puts the old file back.
+HANDLERS.replace_item_source = function(p)
+  local tr, rerr = resolve_track(p.track)
+  if not tr then err(rerr) end
+  local idx = math.floor(tonumber(p.item_index) or 0)
+  local item = reaper.GetTrackMediaItem(tr, idx)
+  if not item then err("replace_item_source: no item " .. idx .. " on that track") end
+  local take = reaper.GetActiveTake(item)
+  if not take or reaper.TakeIsMIDI(take) then
+    err("replace_item_source: item " .. idx .. " is not an audio item")
+  end
+  local src = reaper.PCM_Source_CreateFromFile(tostring(p.file or ""))
+  if not src then err("replace_item_source: REAPER can't open " .. tostring(p.file)) end
+  local old = reaper.GetMediaItemTake_Source(take)
+  local old_file = old and reaper.GetMediaSourceFileName(old, "") or ""
+  reaper.Undo_BeginBlock()
+  reaper.SetMediaItemTake_Source(take, src)   -- the take owns src from here
+  if p.position_s ~= nil then
+    reaper.SetMediaItemInfo_Value(item, "D_POSITION", tonumber(p.position_s))
+  end
+  if p.length_s ~= nil then
+    reaper.SetMediaItemInfo_Value(item, "D_LENGTH", tonumber(p.length_s))
+  end
+  if p.start_offset_s ~= nil then
+    reaper.SetMediaItemTakeInfo_Value(take, "D_STARTOFFS", tonumber(p.start_offset_s))
+  end
+  if old and reaper.PCM_Source_Destroy then reaper.PCM_Source_Destroy(old) end
+  reaper.UpdateArrange()
+  local _, name = reaper.GetTrackName(tr)
+  reaper.Undo_EndBlock("Orpheus: new audio on " .. name, -1)
+  return { track_guid = reaper.GetTrackGUID(tr), item_index = idx, old_file = old_file,
+           new_file = tostring(p.file),
+           position_s = reaper.GetMediaItemInfo_Value(item, "D_POSITION"),
+           length_s = reaper.GetMediaItemInfo_Value(item, "D_LENGTH") }
+end
+
 local function track_index(tr)   -- 0-based, nil when not in the project
   for i = 0, reaper.CountTracks(0) - 1 do
     if reaper.GetTrack(0, i) == tr then return i end

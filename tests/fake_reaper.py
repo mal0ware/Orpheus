@@ -1154,6 +1154,35 @@ def make_handlers(project: FakeReaperProject) -> dict:
         return {"track_guid": parent.guid, "name": name, "index": first + 1,
                 "children": [t.guid for t in kids]}
 
+    def get_track_items(p):
+        tr = project.resolve_track(p["track"])
+        items = [{"index": i, "midi": False, "position_s": it.position, "length_s": it.length,
+                  "file": it.source_file, "start_offset_s": it.start_offs}
+                 for i, it in enumerate(tr.items)]
+        items += [{"index": len(items) + k, "midi": True, "position_s": 0.0, "length_s": 0.0}
+                  for k, _t in enumerate(tr.takes)]
+        return {"track_guid": tr.guid, "items": items}
+
+    def replace_item_source(p):
+        tr = project.resolve_track(p["track"])
+        idx = int(p.get("item_index") or 0)
+        if not 0 <= idx < len(tr.items):
+            raise ValueError(f"replace_item_source: no audio item {idx} on that track")
+        if not Path(str(p.get("file") or "")).is_file():
+            raise ValueError(f"replace_item_source: REAPER can't open {p.get('file')}")
+        it = tr.items[idx]
+        old = it.source_file
+        it.source_file = str(p["file"])
+        if p.get("position_s") is not None:
+            it.position = float(p["position_s"])
+        if p.get("length_s") is not None:
+            it.length = float(p["length_s"])
+        if p.get("start_offset_s") is not None:
+            it.start_offs = float(p["start_offset_s"])
+        project.undo_blocks = getattr(project, "undo_blocks", 0) + 1
+        return {"track_guid": tr.guid, "item_index": idx, "old_file": old,
+                "new_file": it.source_file, "position_s": it.position, "length_s": it.length}
+
     def rebuild_peaks(_p):
         project.peak_rebuilds = getattr(project, "peak_rebuilds", 0) + 1
         return {"rebuilt": True}
@@ -1452,6 +1481,8 @@ def make_handlers(project: FakeReaperProject) -> dict:
         "move_track": move_track,
         "set_track_color": set_track_color,
         "make_folder": make_folder,
+        "get_track_items": get_track_items,
+        "replace_item_source": replace_item_source,
         "rename_track": rename_track,
         "set_fx_preset": set_fx_preset,
         "delete_track": delete_track,
