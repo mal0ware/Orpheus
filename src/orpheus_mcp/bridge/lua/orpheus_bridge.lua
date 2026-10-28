@@ -1276,6 +1276,11 @@ HANDLERS.set_track_params = function(p)
     reaper.GetSetMediaTrackInfo_String(tr, "P_NAME", new, true)
     reaper.Undo_EndBlock("Orpheus: rename track to " .. new, -1)
   end
+  -- mute: the track's M button (2026-10-28: "off" had meant a -150 dB fader, so turning a track
+  -- back on meant guessing a level).
+  if p.mute ~= nil then
+    reaper.SetMediaTrackInfo_Value(tr, "B_MUTE", (p.mute == true or p.mute == 1) and 1 or 0)
+  end
   local vdb = tonumber(p.volume_db)
   if p.volume_db ~= nil and vdb then
     reaper.SetMediaTrackInfo_Value(tr, "D_VOL", 10.0 ^ (vdb / 20.0))
@@ -1295,6 +1300,7 @@ HANDLERS.set_track_params = function(p)
     name = name_now,
     volume_db = vol_db,
     pan = reaper.GetMediaTrackInfo_Value(tr, "D_PAN"),
+    mute = reaper.GetMediaTrackInfo_Value(tr, "B_MUTE") == 1,
   }
 end
 
@@ -2081,6 +2087,100 @@ HANDLERS.set_track_color = function(p)
   reaper.SetMediaTrackInfo_Value(tr, "I_CUSTOMCOLOR", reaper.ColorToNative(r, g, b) | 0x1000000)
   if reaper.TrackList_AdjustWindows then reaper.TrackList_AdjustWindows(false) end
   return { track_guid = reaper.GetTrackGUID(tr), color = "#" .. hexs:upper() }
+end
+
+local function track_index(tr)   -- 0-based, nil when not in the project
+  for i = 0, reaper.CountTracks(0) - 1 do
+    if reaper.GetTrack(0, i) == tr then return i end
+  end
+  return nil
+end
+
+-- true when `tr` is a folder or sits inside one: its own depth is non-zero, or the depths of
+-- the tracks above it leave a folder open (a folder's middle tracks have depth 0)
+local function in_folder(tr)
+  local open = 0
+  for i = 0, reaper.CountTracks(0) - 1 do
+    local t = reaper.GetTrack(0, i)
+    if t == tr then return open > 0 or reaper.GetMediaTrackInfo_Value(t, "I_FOLDERDEPTH") ~= 0 end
+    open = open + reaper.GetMediaTrackInfo_Value(t, "I_FOLDERDEPTH")
+  end
+  return false
+end
+
+-- make_folder — group tracks under a new folder track (2026-10-28: an unpacked YuE2 take is
+-- half a dozen tracks, and a folder per take keeps the project readable). The folder track goes
+-- right before the first listed track (in project order), the listed tracks follow it in the
+-- order given, the folder opens on the new track and closes on the last one. A track that is a
+-- folder or already inside one is refused rather than re-nested. One undo block; the track
+-- selection is restored.
+HANDLERS.make_folder = function(p)
+  local refs = p.tracks
+  if type(refs) ~= "table" or #refs == 0 then
+    err("make_folder: tracks must list at least one track")
+  end
+  local name = tostring(p.name or ""):match("^%s*(.-)%s*$")
+  if name == "" then err("make_folder: name must not be blank") end
+  if name:lower() == "master" or tonumber(name) or name:sub(1, 1) == "{" then
+    err("make_folder: '" .. name .. "' can't name a track (master, a number or a GUID shape)")
+  end
+  if resolve_track(name) then err("make_folder: another track is named '" .. name .. "'") end
+  local hexs = nil
+  if p.color ~= nil then
+    hexs = tostring(p.color):gsub("^#", "")
+    if not hexs:match("^%x%x%x%x%x%x$") then
+      err("make_folder: color must be '#RRGGBB' (got: " .. tostring(p.color) .. ")")
+    end
+  end
+  local master = reaper.GetMasterTrack and reaper.GetMasterTrack(0)
+  local kids, seen, first = {}, {}, nil
+  for _, ref in ipairs(refs) do
+    local tr, rerr = resolve_track(ref)
+    if not tr then err(rerr) end
+    if tr == master then err("make_folder: the master track can't go in a folder") end
+    if seen[tr] then err("make_folder: a track is listed twice") end
+    if in_folder(tr) then
+      local _, n = reaper.GetTrackName(tr)
+      err("make_folder: '" .. n .. "' is already part of a folder")
+    end
+    seen[tr] = true
+    kids[#kids + 1] = tr
+    local i = track_index(tr)
+    if first == nil or i < first then first = i end
+  end
+
+  reaper.Undo_BeginBlock()
+  local sel = {}
+  for i = 0, reaper.CountTracks(0) - 1 do
+    local t = reaper.GetTrack(0, i)
+    sel[#sel + 1] = { t, reaper.GetMediaTrackInfo_Value(t, "I_SELECTED") }
+  end
+  reaper.InsertTrackAtIndex(first, true)
+  local parent = reaper.GetTrack(0, first)
+  reaper.GetSetMediaTrackInfo_String(parent, "P_NAME", name, true)
+  if hexs then
+    reaper.SetMediaTrackInfo_Value(parent, "I_CUSTOMCOLOR", reaper.ColorToNative(
+      tonumber(hexs:sub(1, 2), 16), tonumber(hexs:sub(3, 4), 16), tonumber(hexs:sub(5, 6), 16))
+      | 0x1000000)
+  end
+  for k, tr in ipairs(kids) do   -- each child to just after the ones already placed
+    reaper.SetOnlyTrackSelected(tr)
+    reaper.ReorderSelectedTracks(track_index(parent) + k, 0)
+  end
+  for _, pair in ipairs(sel) do
+    reaper.SetMediaTrackInfo_Value(pair[1], "I_SELECTED", pair[2])
+  end
+  reaper.SetMediaTrackInfo_Value(parent, "I_SELECTED", 0)
+  reaper.SetMediaTrackInfo_Value(parent, "I_FOLDERDEPTH", 1)
+  for k, tr in ipairs(kids) do
+    reaper.SetMediaTrackInfo_Value(tr, "I_FOLDERDEPTH", k == #kids and -1 or 0)
+  end
+  reaper.Undo_EndBlock("Orpheus: folder " .. name, -1)
+  if reaper.TrackList_AdjustWindows then reaper.TrackList_AdjustWindows(false) end
+  local children = {}
+  for _, tr in ipairs(kids) do children[#children + 1] = reaper.GetTrackGUID(tr) end
+  return { track_guid = reaper.GetTrackGUID(parent), name = name, index = track_index(parent) + 1,
+           children = children }
 end
 
 -- move_track — move one track to a 1-based position (project organization: group the

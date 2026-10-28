@@ -47,6 +47,7 @@ IMPLEMENTED = {
     # set/read a track's fader volume + pan)
     "clone_track_items",
     "set_track_params",
+    "group_tracks",
     # instruments (pulled forward from Slice 2)
     "list_installed_fx",
     "add_instrument",

@@ -112,6 +112,7 @@ class FakeTrack:
     pan: float = 0.0
     mute: bool = False
     solo: bool = False
+    folder_depth: int = 0  # I_FOLDERDEPTH: 1 opens a folder, -1 closes one
     takes: list[FakeTake] = field(default_factory=list)
     # Audio media items (import_audio_files). Distinct from `takes`, which models the
     # MIDI side; `num_items` in list_tracks reports both, mirroring CountTrackMediaItems.
@@ -790,6 +791,8 @@ def make_handlers(project: FakeReaperProject) -> dict:
             if any(t is not tr and t.name == new for t in project.tracks):
                 raise ValueError(f"set_track_params: another track is named '{new}'")
             tr.name = new
+        if p.get("mute") is not None:
+            tr.mute = bool(p["mute"])
         if p.get("volume_db") is not None:
             # Mirror the Lua exactly: dB -> linear D_VOL -> read back as dB with the
             # -150 floor (a deep-enough dB underflows the linear gain to 0.0 -> -inf).
@@ -798,7 +801,7 @@ def make_handlers(project: FakeReaperProject) -> dict:
         if p.get("pan") is not None:
             tr.pan = max(-1.0, min(1.0, float(p["pan"])))
         return {"track_guid": tr.guid, "name": tr.name, "volume_db": tr.volume_db,
-                "pan": tr.pan}
+                "pan": tr.pan, "mute": tr.mute}
 
     # -- set_envelope_points / get_envelope_points — executable spec for the Lua ------- #
 
@@ -1102,6 +1105,54 @@ def make_handlers(project: FakeReaperProject) -> dict:
         project.tracks.insert(to - 1, tr)
         return {"track_guid": tr.guid, "new_index": project.tracks.index(tr) + 1}
 
+    def _in_folder(tr):
+        open_ = 0
+        for t in project.tracks:
+            if t is tr:
+                return open_ > 0 or t.folder_depth != 0
+            open_ += t.folder_depth
+        return False
+
+    def make_folder(p):
+        refs = p.get("tracks")
+        if not isinstance(refs, list) or not refs:
+            raise ValueError("make_folder: tracks must list at least one track")
+        name = str(p.get("name") or "").strip()
+        if not name:
+            raise ValueError("make_folder: name must not be blank")
+        if name.lower() == "master" or name.lstrip("+-").replace(".", "", 1).isdigit()                 or name.startswith("{"):
+            raise ValueError(f"make_folder: '{name}' can't name a track")
+        if any(t.name == name for t in project.tracks):
+            raise ValueError(f"make_folder: another track is named '{name}'")
+        color = p.get("color")
+        if color is not None:
+            hexs = str(color).lstrip("#")
+            if len(hexs) != 6 or any(ch not in "0123456789abcdefABCDEF" for ch in hexs):
+                raise ValueError(f"make_folder: color must be '#RRGGBB' (got: {color})")
+        kids = []
+        for ref in refs:
+            tr = project.resolve_track(ref)
+            if tr in kids:
+                raise ValueError("make_folder: a track is listed twice")
+            if _in_folder(tr):
+                raise ValueError(f"make_folder: '{tr.name}' is already part of a folder")
+            kids.append(tr)
+        first = min(project.tracks.index(t) for t in kids)
+        parent = FakeTrack(guid=project._next_guid(), name=name)
+        if color is not None:
+            parent.color = "#" + str(color).lstrip("#").upper()
+        for t in kids:
+            project.tracks.remove(t)
+        project.tracks.insert(first, parent)
+        for k, t in enumerate(kids, start=1):
+            project.tracks.insert(first + k, t)
+        parent.folder_depth = 1
+        for k, t in enumerate(kids):
+            t.folder_depth = -1 if k == len(kids) - 1 else 0
+        project.undo_blocks = getattr(project, "undo_blocks", 0) + 1
+        return {"track_guid": parent.guid, "name": name, "index": first + 1,
+                "children": [t.guid for t in kids]}
+
     def rebuild_peaks(_p):
         project.peak_rebuilds = getattr(project, "peak_rebuilds", 0) + 1
         return {"rebuilt": True}
@@ -1399,6 +1450,7 @@ def make_handlers(project: FakeReaperProject) -> dict:
         "refresh_media": refresh_media,
         "move_track": move_track,
         "set_track_color": set_track_color,
+        "make_folder": make_folder,
         "rename_track": rename_track,
         "set_fx_preset": set_fx_preset,
         "delete_track": delete_track,

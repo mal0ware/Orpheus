@@ -33,6 +33,7 @@ SUITES = [
     "test_clone_handlers.lua",
     "test_sync_handlers.lua",
     "test_tempo_map_handlers.lua",
+    "test_track_org_handlers.lua",
     "test_lifecycle.lua",
 ]
 

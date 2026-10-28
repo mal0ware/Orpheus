@@ -128,16 +128,19 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:
         pan: float | None = None,
         name: str | None = None,
         color: str | None = None,
+        mute: bool | None = None,
     ) -> dict:
         """Set a track's fader ``volume_db`` (dB) and/or ``pan`` (-1.0 left .. 1.0 right;
         out-of-range values are clamped bridge-side) and/or rename it (``name``, one undo
-        step) and/or colour it (``color``, "#RRGGBB"), then read them back — the result
-        ``{track_guid, name, volume_db, pan}`` (plus ``color`` when set) reports what the
-        track now actually holds, never an echo of the request. Omit an argument to leave it
-        untouched (a call with none is a pure read-back). A fader at -inf reads back as the
-        -150.0 dB floor. A name is refused when tracks could no longer be told apart by it:
-        blank, "master", a number, starting with "{", or another track's name. Ask the user
-        before renaming or recolouring.
+        step) and/or colour it (``color``, "#RRGGBB") and/or mute it (``mute``, the M
+        button), then read them back — the result ``{track_guid, name, volume_db, pan, mute}``
+        (plus ``color`` when set) reports what the track now actually holds, never an echo of
+        the request. Omit an argument to leave it untouched (a call with none is a pure
+        read-back). A fader at -inf reads back as the -150.0 dB floor. To switch a track off,
+        mute it rather than pulling the fader down, so it comes back at its level. A name is
+        refused when tracks could no longer be told apart by it: blank, "master", a number,
+        starting with "{", or another track's name. Ask the user before renaming,
+        recolouring or muting.
         """
         params: dict = {"track": track}
         if volume_db is not None:
@@ -146,6 +149,8 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:
             params["pan"] = float(pan)
         if name is not None:
             params["name"] = name
+        if mute is not None:
+            params["mute"] = bool(mute)
         bridge = BridgeClient()
         result = bridge.call("set_track_params", **params)
         out = {
@@ -153,11 +158,24 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:
             "name": result.get("name"),
             "volume_db": result.get("volume_db"),
             "pan": result.get("pan"),
+            "mute": result.get("mute"),
         }
         if color is not None:  # by GUID, so a rename in the same call can't miss the track
             out["color"] = bridge.call("set_track_color", track=out["track_guid"],
                                        color=color)["color"]
         return out
+
+    @mcp.tool(annotations=_DESTRUCTIVE)
+    def group_tracks(name: str, tracks: list[str], color: str | None = None) -> dict:
+        """Put ``tracks`` (names, GUIDs or 1-based indexes) in a new folder track called
+        ``name``, in the order given: the folder goes right before the first of them in the
+        project, and the others keep their places. ``color`` ("#RRGGBB") colours the folder.
+        A track that is already a folder or inside one is refused. One undo step. Returns the
+        folder's ``track_guid``, ``index`` and its ``children``. Ask the user first."""
+        params: dict = {"name": name, "tracks": list(tracks)}
+        if color is not None:
+            params["color"] = color
+        return BridgeClient().call("make_folder", **params)
 
     if not include_stubs:
         return

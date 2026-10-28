@@ -545,3 +545,35 @@ def test_add_sampler_zones_maps_and_reports(client, project, take_wav):
     assert any("48-65@64" in f for f in tr.fx)
     with pytest.raises(BridgeError, match="non-empty"):
         client.call("add_sampler_zones", track="uke", zones=[])
+
+
+# --------------------------------------------------------------------------- #
+# mute + group_tracks (2026-10-28): "off" is the M button, and a take is a folder
+# --------------------------------------------------------------------------- #
+
+
+def test_set_track_params_mutes_and_reads_back(client, project):
+    tr = FakeTrack(guid=project._next_guid(), name="vox", volume_db=-3.0)
+    project.tracks.append(tr)
+    res = client.call("set_track_params", track="vox", mute=True)
+    assert res["mute"] is True and tr.mute is True
+    assert res["volume_db"] == pytest.approx(-3.0)  # the level is kept for when it comes back
+    assert client.call("set_track_params", track="vox", mute=False)["mute"] is False
+
+
+async def test_group_tracks_tool_makes_a_folder_in_order(mcp_client, project):
+    for n in ("Chords", "raw", "other", "vocal"):
+        project.tracks.append(FakeTrack(guid=project._next_guid(), name=n))
+    async with mcp_client as c:
+        res = (await c.call_tool("group_tracks", {"name": "Take #8602 (YuE2)",
+                                                  "tracks": ["vocal", "raw"],
+                                                  "color": "#8ce600"})).data
+        muted = (await c.call_tool("set_track_params", {"track": "raw", "mute": True})).data
+    assert [t.name for t in project.tracks] == ["Chords", "Take #8602 (YuE2)", "vocal", "raw",
+                                                "other"]
+    assert [t.folder_depth for t in project.tracks] == [0, 1, 0, -1, 0]
+    assert res["index"] == 2 and len(res["children"]) == 2
+    assert muted["mute"] is True
+    async with mcp_client as c:
+        with pytest.raises(Exception, match="already part of a folder"):
+            await c.call_tool("group_tracks", {"name": "again", "tracks": ["vocal"]})
