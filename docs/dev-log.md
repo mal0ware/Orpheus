@@ -4,6 +4,51 @@ A running record of what's built, what's verified, and where to pick up next. Ne
 
 ---
 
+## 2026-10-28 — The lofi chorus, mixing and mastering "Attention, Please" (same branch)
+
+The owner loved the cozy hip-hop/lofi beat YuE2 put under sketch 8601's chorus and asked for the
+arrangement to nail it, and for a real mix and master. Done by measuring, not guessing:
+
+- **8601's chorus, read from its stems** (drums and bass via 6stem/bsroformer-sw, other via
+  htdemucs-ft): YuE2 sang at 87.2 BPM, not 86. Boom-bap drums, straight: kick on 1 and the and of 2,
+  snare on 2 and 4, busier kicks every fourth bar, the chorus's last bar dropped, hats barely there.
+  A deep sine-like sub (Eb1-C2, 95% of its energy under 94 Hz), one root a bar entering an eighth
+  early, a half-step walk into the last bar. Dark keys (95% rolloff 3.5 kHz) comping about 4.5 hits
+  a bar on add9 / maj7 / 6 voicings. The mix: centroid 1256 Hz, rolloff 8156 Hz.
+- **Rebuilt to match:** drums (513 notes), a ReaSynth sine sub (56 long notes), chorus keys with
+  that comping and those voicings (598 notes), rolled and humanized. **MT-PowerDrumKit renders
+  silence in this project** (on channel 1 and 10), so the kit is cut from 8601's own drum stem:
+  the cleanest isolated kick and snare, plus a rim and a hat derived from the snare
+  (`Samples/` next to the project), loaded as RS5k zones ahead of the drum chain.
+- **Every value set from the plug-in's display** (a name-based set-read-bisect loop), lofi chains on
+  keys, drums, sub, strings, the clean 8601 vocal (now separable, see below) and the PA. Faders set
+  by measured loudness per track; master: Express Bus Compressor (2:1, soft knee) -> ReaEQ (+1.5 dB
+  shelf at 100 Hz, -2 dB at 350 Hz) -> ReaLimit (ceiling -1.4). **Chorus 1 mastered: -13.3 LUFS,
+  -1.3 dBTP, centroid 1360 Hz, rolloff 8226 Hz** (8601: 1256 / 8156). Whole song -16.4 LUFS
+  integrated, with a vocal only from bar 5 to 28 so far. `Mixes/Attention, Please - mix v1
+  (master).wav`.
+
+**Pipeline bugs found and fixed on the way:**
+- **Vocal separation always failed:** `vocals/melroformer` (audio-separator, no
+  `audio_separator_model`) ranked first and can't be run. `resolve()` now skips any
+  audio-separator entry it can't load; vocals go to BS-Roformer-SW (22 s for 64 s).
+- **`render_mix_region`** (new) renders the whole mix with the master chain; it ignores listening
+  solos (the owner had soloed a silenced sketch, so the first mix render was silence) unless
+  `respect_solos`. `master` (any case) is now a track name for effects.
+- **A render over an existing file** made REAPER prompt (stalling the bridge two minutes) or write
+  `-001.wav` while the old file was checked. The target is removed first now.
+- **The silence check passed near-silent renders:** REAPER had taken the vocal and PA audio offline
+  (fixed by `refresh_media`); such renders are ~-183 dBFS floats, not zeros. Silence is now
+  "nothing above -100 dBFS".
+- **The vocal recipe set ReaComp to 11.4:1 for 3:1:** the ratio slider isn't linear. Compressor
+  ratios are now dialed in against the display.
+- Also: earlier separation hangs were the GPU busy with a game, not Orpheus.
+
+Owed: the new chorus lyrics ("window" set) and a melody pass on the verse rhymes, then a full-song
+YuE2 vocal; the remaining mix decisions by ear (sub amount, hat level, reverb sizes).
+
+---
+
 ## 2026-10-27 — Tempo and meter changes, YuE2's full request, fetching instruments (branch `feat/tempo-meter-yue2-instruments`)
 
 The first end-to-end song test ("Attention, Please": E-flat piano pop at 86 BPM, a 6/8 bridge,

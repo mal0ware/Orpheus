@@ -94,6 +94,9 @@ reference"). `compare_character` turns the difference between two sounds into co
   do is listed. Tape wow and flutter come from Orpheus's own JSFX (MIT), which
   `install_orpheus_jsfx` copies into REAPER's `Effects/Orpheus` folder without overwriting a copy
   you changed.
+- Mixing: `render_mix_region` bounces the whole mix (the master chain on, listening solos
+  ignored) so loudness and tone can be measured, and `master` is a track name for mastering
+  effects.
 - Audio: import your stems as time-locked tracks, render a track region to WAV, and clone a take
   onto new tracks (for doubles).
 - Instruments: Orpheus prefers instruments you have installed, and `suggest_free_vst` recommends
