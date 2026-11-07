@@ -4,6 +4,76 @@ A running record of what's built, what's verified, and where to pick up next. Ne
 
 ---
 
+## 2026-10-28 — `align_vocal_take(midi=True)`: what the take sang, on the bars, against the sheet
+
+A singer or YuE2 sometimes changes the written tune, and the owner wants to see and edit what was
+sung (the "never will" Db at bar 87 was one). `align_vocal_take(midi=True)` reads the notes off
+the lined-up vocal and compares them with the written melody note by note. Built on
+`feat/tempo-meter-yue2-instruments` after the re-sing work, not on the aligner's own branch:
+the unpack (entry below) already turned the aligned pitch into notes (`take_unpack.sung_notes`,
+the scratch `midi_take2.py` method) and wrote them to a ReaSynth track, so all three share one
+path now.
+
+- **`analysis/take_unpack.py`** (pure): `on_the_bars` puts sung notes in quarter notes after the
+  first sung bar through any time map; `diff_to_written` judges every written note `same`,
+  `changed` or `dropped` and every unexplained sung note `added` or `ornament`; `section_counts`
+  and `compare_to_written` count them per section; `note_name` spells notes the owner's way
+  (flats, C4 = 60). The rules: a written note is `same` when a sung note of its pitch overlaps
+  30% of the shorter of the two, or starts within 0.15 s of it. Otherwise it is `dropped` when
+  sung notes cover under 30% of it, else `changed` to the sung note overlapping it most. A sung
+  note that is neither of those is an `ornament` when it is under 0.25 s and joined (30 ms) to an
+  explained note, else `added` when it is 120 ms or longer.
+- **Tuned on take 8602**, offline: the take and its sketch.json copied to a scratch folder, the
+  cached BS-Roformer stem, real pYIN, and the fake bridge laid out from the song's
+  `lead_sheet.json` (no live REAPER). The first version (overlap only, 30% coverage) read 82%
+  same, with 76 changed and 60 added. 31 of the changed notes had their own pitch starting within
+  0.2 s (a quick line sung a little early lands on its neighbours' notes), and nearly all the
+  added ones were 120-240 ms scoops a step below into a note after a breath (the Final Chorus
+  does it six times alike), glides, fall-offs and turns. A first tolerance (the note's own pitch
+  anywhere within +-0.2 s of its span) put the Bridge at 84%, which let a line shifted by a
+  whole eighth pass. Hence the onset rule. Sweeping it from 0 to 0.25 s moves the totals only
+  from 88% to 91% and keeps the order of the sections. With 0.15 s, under a sixteenth at 86 BPM:
+  **497 of 559 written notes sung, 45 changed, 17 dropped, 29 added, 45 ornaments**. Bridge 76%,
+  Verse 2 81%, verse 1 89%, choruses 91-93%, Final Chorus and Outro 100%: the same order as the
+  hand comparison below (bridge 50%, verses 68-79%, outro 90%, by the note at each written note's
+  middle). The MIDI track came back with all 611 sung notes, starting in bar 4 for an early
+  entry. Four changes are pYIN reading a low Eb2 (-17, -20 semitones) around Tag 1 at bar 26-27,
+  where the aligner already says to listen.
+- **`tools/sketch.py`**: `align_vocal_take(midi=True)` adds `sung_vs_written` (per section:
+  `same_note`, `changed` with `semitone_off`/`octave_off`, `dropped`, `added`, `ornaments`,
+  `same_share`) and `sung_melody` (`notes`, `range`, `changes`: each changed, dropped or added
+  note with REAPER's bar and beat, the written and sung note and the section; 50 at most,
+  `changes_total`). The pieces JSON gets every note (beats and
+  project seconds) and every change. Only with `import_to_reaper` does a second new track appear:
+  `<aligned file> · sung melody (MIDI)`, muted, ReaSynth, the unpack's MIDI pink, written through
+  `compose._write_notes` in beats. It is several bridge calls, not one undo block.
+- **MIDI counts REAPER's quarters, not the sheet's.** `_time_map` now also hands back REAPER's
+  `get_bar_time` rows (its `qn` per bar, plus the bar before the first sung one, in the same
+  batch), and the notes go through a time map built on those. Where REAPER's meter differs from
+  the sheet's (a 6/8 bridge REAPER doesn't have, already warned about), the unpack's MIDI used to
+  count the sheet's 3-quarter bars on REAPER's 4/4 ones, putting the bridge's notes a beat earlier
+  for every bar in; now each note sounds within 30 ms of where the vocal sings it (a test that
+  fails on the old counting). A note sung before the first bar used to be dropped from the MIDI;
+  the MIDI now starts a bar early instead.
+- **The unpack's `sung_vs_written` uses the same counts**, so both tools agree: its rows gain
+  `changed`, `added` and `ornaments`, and `not_sung` is now `dropped`. A note is judged by the
+  rules above rather than by the sung note at its middle. `resing_section` (8b66e94, rebased
+  onto) goes through the same path too: the re-sung section's MIDI is written on REAPER's
+  quarters (it counted the sheet's, like the unpack) and its `sung_vs_written` row is the same
+  shape, for the notes the diff puts in that section.
+
+Tests: the diff on hand-built cases (two breaths, legato repeats, a run with a scoop, coverage
+under 30%, a quick line sung 140 ms early and one a whole note late, scoops, glides and
+fall-offs against a note alone in a rest) and on a synthetic take whose pitch track sings two
+notes a step up, leaves two out
+and adds two in rests (`vocal_takes.sing_changed`); `on_the_bars` through a 6/8 bridge and a
+ramp. Through the fake bridge: no import writes nothing (changes at the right bar and beat,
+checked against the fake's own `bar_beat_at`); the import's muted MIDI track lands within 70 ms
+of REAPER's grid (the aligner's 50 ms plus 10 ms pitch frames) and within 0.2 s in a 90 -> 70
+BPM ramp; a REAPER without the 6/8 bridge; a pickup sung before bar 3.
+
+---
+
 ## 2026-10-28 — `align_vocal_take`: a sung take onto REAPER's bars, phrase by phrase
 
 The scratch aligner from the full-song vocal (below) is now a tool. `analysis/vocal_align.py` is

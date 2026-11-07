@@ -221,8 +221,9 @@ variation.
 Coloured regions mark where YuE2's voice changes on its own: much wider than usual (doubled or
 spread) or filtered (a phone or radio sound). Everything but the lined-up vocal is muted, nothing
 is deleted, and each take's result has `sung_vs_written`: per section, how many written notes it
-sang as written. Unpacking adds about two minutes per 4-minute take (one separation, one pitch
-track); a take whose tune YuE2 wrote (`compose_melody`) is left as rendered.
+sang as written, how many it changed, dropped or added (the same count as `align_vocal_take`'s,
+below). Unpacking adds about two minutes per 4-minute take (one separation, one pitch track); a
+take whose tune YuE2 wrote (`compose_melody`) is left as rendered.
 
 Tracks have names that say what they are, so `set_track_params` can rename, colour (`color`,
 "#RRGGBB") and mute (`mute`) a track, and `group_tracks` puts tracks in a folder.
@@ -259,6 +260,30 @@ line sung twice), are left out, and the result says where. On take 8602, 55 of 5
 windows land within 0.1 s of the melody. The exception is one held note in the first Tag, which
 the earlier hand alignment also missed. Inside a piece the take keeps its own pace, so
 in a steep ramp (90 to 70 BPM) its notes can sit up to about 0.2 s off at a piece's edges.
+
+**What the take actually sang.** A singer, or YuE2, sometimes changes the tune. With `midi=True`,
+`align_vocal_take` reads the notes off the lined-up vocal and compares them with your melody note
+by note:
+
+| In the result | What it is |
+|---|---|
+| `sung_vs_written` | per section: written notes sung as written (`same_note`), sung on another pitch (`changed`, with `semitone_off` and `octave_off` among them), not sung (`dropped`: a rest, a breath or a slide where a note was written), notes sung that aren't written (`added`: a note in a rest, a run, a held note the sheet doesn't have), and `ornaments` (scoops into a note, glides, fall-offs, turns) |
+| `sung_melody.changes` | each changed, dropped or added note with REAPER's bar and beat, the written and sung note (`E4` -> `F4`) and the section; the first 50, all of them in the JSON written next to the take |
+| `sung_melody.notes`, `range` | how many notes were sung, lowest and highest |
+
+A written note counts as sung when a note of its pitch covers a good part of it or starts within
+0.15 s of it (a little early or late), so one note sung in two breaths, or two repeated notes sung
+as one, is still the same note. A short note (under 0.25 s) joined to the melody without a breath
+is an ornament, not an added note; blips under 120 ms aren't counted. On take 8602 of "Attention,
+Please" that reads 497 of 559 written notes as sung, 45 changed, 17 dropped, 29 added and 45
+ornaments (YuE2 often scoops into a note from a step below), with the Bridge changed most (76%
+as written) and the Final Chorus and Outro not at all. With `import_to_reaper=True` the notes
+also go on a new muted MIDI track
+`<aligned file> · sung melody (MIDI)` under the vocal, with ReaSynth so it plays when you unmute
+it. The notes sit on REAPER's own bars and beats, so they sound where the vocal sings them even
+where REAPER's meter differs from the sheet's; a note sung before the first bar starts the MIDI a
+bar early. The JSON written next to the take keeps every note, so nothing is lost without
+the import.
 
 Write the sheet's melody at the pitch you want to hear. YuE2 writes a male voice an octave above
 how it sounds, the way a tenor part sits in treble clef, so when the style names a male voice the
