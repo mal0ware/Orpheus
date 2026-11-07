@@ -74,6 +74,78 @@ BPM ramp; a REAPER without the 6/8 bridge; a pickup sung before bar 3.
 
 ---
 
+## 2026-10-28 — `align_stem_take`: a take's band stems onto REAPER's bars with stretch markers
+
+`align_vocal_take` cuts a vocal at its breaths and moves the pieces; drums, bass and piano never
+pause, so they are stretched instead, by REAPER (branch `claude/exciting-mayer-08ccc6`, on
+7054633).
+
+- **Bridge: `set_stretch_markers`** on one audio item: `{src_s, pos_s}` pairs (seconds into the
+  source, project seconds), both rising; optional `position_s` / `length_s` / `start_offset_s`
+  first; old markers cleared (`keep` keeps them); `B_PPITCH` on, `B_LOOPSRC` off; one undo block;
+  every marker read back (`readback_moved_s`, since REAPER constrains a marker to its
+  neighbours). Refused before any change: markers that don't rise, past the source's end or before
+  the item, a MIDI take, a playrate other than 1, over 4096 markers. Mirrored in the fake; 69 Lua
+  checks (`test_stretch_handlers.lua`).
+- **`analysis/stem_stretch.py`** fits where in the take each bar line was played (least squares,
+  linear in quarters inside a bar, a penalty on the change of seconds per quarter between bars,
+  Tukey reweighting), from anchors: the vocal's notes (the middle of each sung note against the
+  middle of the written one; the DTW warp alone leaned 32 ms early on a 3%-fast take, because of
+  its 50 ms frames), then the drums' onsets (or the mix's) snapped to the nearest beat of the
+  meter (a quarter, an eighth in 6/8), twice. With no melody, the beats of librosa's tracker held
+  near the score's tempo, counted in whole quarters from the take's start (a first beat within
+  0.9 of a beat is the downbeat; a tracker on the off-beats is moved by the low band, where the
+  kick is). Markers: every bar line, the stem's ends, and every quarter of a bar where REAPER's
+  time isn't even (a ramp).
+- **`align_stem_take`** (registered with `align_vocal_take`, librosa only): stems unpack separated
+  (`stems/<take> - drums.flac`) or one separation; empty stems skipped; one fit for every stem;
+  per stem a new track '<Take #seed> · <stem> on the bars' (role colour, playing) at its first
+  marker; a folder for two or more; `<take> stretch.json`. Returns `drift_before` (the fit's
+  tempo, how far ahead and behind) and `beats_after` (the beats played through the markers
+  against REAPER's beats). `_take_score` and `_name_picker` are now shared with `_align_core`
+  and unpack.
+
+**Measured.** Synthetic (fake bridge): a take 3% fast, kicks within 12 ms of REAPER's beats
+(vocal and drums: median -4.5 ms, the onsets' leftover lean), through a 6/8 bridge with kicks on
+the dotted quarters (within 8 ms) and a 90 -> 70 BPM ramp; the vocal alone within 12 ms; beats
+alone within 15 ms. Take 8602, offline against the sheet's tempo map: Chorus 1 (six stems on
+disk) started 0.5 s late and ran 0.9% fast (`align_vocal_take` had moved its pieces -0.38 to
+-0.57 s): vocal and drums put the drums' beats a median 5 ms off, 97% within 30 ms; the vocal
+alone 34 ms, 38%; left in YuE2's timing, 48 ms. The full take (separated in a copy, 49 s): no
+drums, so the mix's onsets; 4.0% fast, 4.0 s early by bar 52, 4.0 s late at bar 70 (the vocal
+aligner: 4.2 s early at 54, 5.3 s late at 66). Beats a median 17 ms off, 70% within 30 ms;
+choruses 15-22 ms; Verse 1 and the bridge about 35-43 ms, the same for every timing, because
+the drumless verse's onsets are loose and the bridge's sit on no steady grid at all: YuE2 played
+each 6/8 bar about as long as a 4/4 bar (64-66 BPM in quarters). There the bar lines come from
+the vocal. Beats alone kept the onsets on beats but lost count by whole beats (it never saw the
+4 s late at bar 70): it is for short takes with no melody.
+
+**Live, REAPER 7.83**, in a new tab saved as the scratchpad's `stretch check.rpp` with the
+song's tempo map (never the song itself). The installed bridge was 7054633's; this branch's
+(that plus the verb) went in for the check, and the backup went back after it (hot reload both
+ways). Rendered and measured:
+- `srcpos` is seconds into the source file, start offset included (a take with a 1 s start
+  offset played as that reading predicts). Pitch kept: a 440 Hz tone read 439.4 Hz inside a 10%
+  stretch, 440.1 Hz at rate 1.
+- Clicks land exactly at the markers and at rate 1. Inside a 4 s stretch of 10% they drift up to
+  10 ms late mid-way (REAPER's time-stretch), back on time at the next marker.
+- The tool on a copy of take 8602's Chorus 1: five stems, 12 markers each, a folder, no
+  warnings; every marker read back as asked. The rendered drums: 31 beats, median 4.9 ms off
+  REAPER's beats, 97% within 30 ms, worst 40 ms at bar 21 (the tool's own figure: 5.1 ms, 97%,
+  34 ms).
+- A slip of mine: a mistyped command ran the check script a second time; it opened one more
+  scratch tab and saved its empty tempo map over `stretch check.rpp`, then stopped. REAPER has
+  two scratch tabs open; the active one is the empty `stretch check.rpp`, and the owner's other
+  tabs are as they were.
+
+**Limits.** Inside a bar the stem keeps an even pace (exact in a steady bar; in a ramp, a marker
+per beat keeps it within about 2 ms). Where YuE2 played off the written meter (8602's 6/8 bridge:
+each bar as long as a 4/4 bar, its onsets on neither six eighths nor four beats) the stems land
+on REAPER's bar lines but their beats can't match its grid. The onset lean is a few ms. Each
+import, rename, colour, stretch and the folder is its own undo step.
+
+---
+
 ## 2026-10-28 — `align_vocal_take`: a sung take onto REAPER's bars, phrase by phrase
 
 The scratch aligner from the full-song vocal (below) is now a tool. `analysis/vocal_align.py` is

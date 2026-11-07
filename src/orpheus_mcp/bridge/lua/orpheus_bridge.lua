@@ -2356,6 +2356,127 @@ HANDLERS.refresh_media = function(_)
   return { refreshed = true }
 end
 
+-- set_stretch_markers — play an audio item's source at chosen project times with REAPER's own
+-- stretch markers (2026-10-28, align_stem_take: a YuE2 stem runs a few percent off its score, and
+-- drums or a piano never pause, so it can't be cut into pieces like a vocal). `markers` are
+-- { src_s, pos_s } pairs: seconds into the source file, and the project second that moment
+-- should play at; both must rise. `item` is the track's 1-based item (default 1). Optional
+-- `position_s` / `length_s` move and resize the item and `start_offset_s` sets its take's start
+-- offset, first. The take's old markers go (keep = true keeps them), it keeps its pitch
+-- (B_PPITCH; preserve_pitch = false turns that off) and the item stops looping its source.
+-- REAPER constrains a marker to its neighbours, so the result reads every marker back and says
+-- how far the furthest moved. One undo block. Audio takes at playrate 1 only.
+local MAX_STRETCH_MARKERS = 4096
+
+HANDLERS.set_stretch_markers = function(p)
+  local tr, rerr = resolve_track(p.track)
+  if not tr then err(rerr) end
+  local n_items = reaper.CountTrackMediaItems(tr)
+  local idx = math.floor(tonumber(p.item) or 1)
+  if idx < 1 or idx > n_items then
+    err(string.format("set_stretch_markers: no item %d on the track (it has %d)", idx, n_items))
+  end
+  local item = reaper.GetTrackMediaItem(tr, idx - 1)
+  local take = reaper.GetActiveTake(item)
+  if not take then err("set_stretch_markers: the item has no take") end
+  if reaper.TakeIsMIDI(take) then err("set_stretch_markers: a MIDI take can't be stretched") end
+  local rate = reaper.GetMediaItemTakeInfo_Value(take, "D_PLAYRATE")
+  if math.abs(rate - 1.0) > 1e-9 then
+    err(string.format("set_stretch_markers: the take plays at rate %g; only rate 1 is supported",
+      rate))
+  end
+  local marks = p.markers
+  if type(marks) ~= "table" or #marks == 0 then err("set_stretch_markers: markers is required") end
+  if #marks > MAX_STRETCH_MARKERS then
+    err(string.format("set_stretch_markers: too many markers (%d, at most %d)", #marks,
+      MAX_STRETCH_MARKERS))
+  end
+  local src_len = nil
+  local source = reaper.GetMediaItemTake_Source(take)
+  if source then
+    local len, is_qn = reaper.GetMediaSourceLength(source)
+    if len and len > 0 and not is_qn then src_len = len end
+  end
+  local asked = {}
+  for i, m in ipairs(marks) do
+    local s, q = tonumber(m.src_s), tonumber(m.pos_s)
+    if not s or not q then err("set_stretch_markers: marker " .. i .. " needs src_s and pos_s") end
+    if s < 0 then err("set_stretch_markers: marker " .. i .. " is before the source's start") end
+    if src_len and s > src_len + 1e-3 then
+      err(string.format("set_stretch_markers: marker %d is past the source's end (%.3f s > %.3f s)",
+        i, s, src_len))
+    end
+    if i > 1 and (s <= asked[i - 1].src or q <= asked[i - 1].pos) then
+      err("set_stretch_markers: markers must rise in both src_s and pos_s (marker " .. i .. ")")
+    end
+    asked[i] = { src = s, pos = q }
+  end
+  local position = tonumber(p.position_s)
+  local length = tonumber(p.length_s)
+  local start_offset = tonumber(p.start_offset_s)
+  if length and length <= 0 then err("set_stretch_markers: length_s must be above 0") end
+  if start_offset and start_offset < 0 then err("set_stretch_markers: start_offset_s must be 0 or more") end
+  local item_pos = position or reaper.GetMediaItemInfo_Value(item, "D_POSITION")
+  if asked[1].pos < item_pos - 1e-6 then
+    err(string.format("set_stretch_markers: the first marker (%.3f s) is before the item's start "
+      .. "(%.3f s)", asked[1].pos, item_pos))
+  end
+  local _, track_name = reaper.GetTrackName(tr)
+
+  reaper.Undo_BeginBlock()
+  local set, refused = 0, {}
+  local ok_all, loop_err = pcall(function()
+    if position then reaper.SetMediaItemInfo_Value(item, "D_POSITION", position) end
+    if length then reaper.SetMediaItemInfo_Value(item, "D_LENGTH", length) end
+    if start_offset then reaper.SetMediaItemTakeInfo_Value(take, "D_STARTOFFS", start_offset) end
+    reaper.SetMediaItemInfo_Value(item, "B_LOOPSRC", 0)
+    reaper.SetMediaItemTakeInfo_Value(take, "B_PPITCH", p.preserve_pitch == false and 0 or 1)
+    if p.keep ~= true then
+      local have = reaper.GetTakeNumStretchMarkers(take)
+      if have > 0 then reaper.DeleteTakeStretchMarkers(take, 0, have) end
+    end
+    -- verify live: pos is seconds from the item's start (rate 1) and srcpos the source position
+    -- (start offset included) per the API text; the live check (2026-10-28) reads them back.
+    for i, m in ipairs(asked) do
+      local r = reaper.SetTakeStretchMarker(take, -1, m.pos - item_pos, m.src)
+      if r and r >= 0 then set = set + 1 else refused[#refused + 1] = i end
+    end
+    reaper.UpdateArrange()
+  end)
+  reaper.Undo_EndBlock(string.format("Orpheus: %d stretch markers on %s", set, track_name), -1)
+  if not ok_all then err(tostring(loop_err)) end
+
+  local count = reaper.GetTakeNumStretchMarkers(take)
+  local back = {}
+  for i = 0, count - 1 do
+    local _, pos, srcpos = reaper.GetTakeStretchMarker(take, i)
+    back[#back + 1] = { src = srcpos, pos = item_pos + pos }
+  end
+  table.sort(back, function(a, b) return a.pos < b.pos end)
+  local moved = nil
+  if #back == #asked and #refused == 0 then
+    moved = 0.0
+    for i, m in ipairs(asked) do
+      moved = math.max(moved, math.abs(back[i].src - m.src), math.abs(back[i].pos - m.pos))
+    end
+  end
+  local first, last = back[1], back[#back]
+  return {
+    track_guid = reaper.GetTrackGUID(tr),
+    item = idx,
+    markers_set = set,
+    refused = refused,
+    stretch_markers = count,
+    readback_moved_s = moved,
+    first = first and { src_s = first.src, pos_s = first.pos } or json.null,
+    last = last and { src_s = last.src, pos_s = last.pos } or json.null,
+    position_s = reaper.GetMediaItemInfo_Value(item, "D_POSITION"),
+    length_s = reaper.GetMediaItemInfo_Value(item, "D_LENGTH"),
+    start_offset_s = reaper.GetMediaItemTakeInfo_Value(take, "D_STARTOFFS"),
+    preserve_pitch = reaper.GetMediaItemTakeInfo_Value(take, "B_PPITCH") == 1,
+  }
+end
+
 local function dispatch(fn, params)
   if fn == "__batch__" then
     local results = {}

@@ -117,6 +117,8 @@ IMPLEMENTED = {
     "install_orpheus_jsfx",
     # sketch: a sung take onto REAPER's bars phrase by phrase (2026-10-28); needs librosa only
     "align_vocal_take",
+    # sketch: a take's band stems onto REAPER's bars with stretch markers (2026-10-28)
+    "align_stem_take",
 }
 
 
