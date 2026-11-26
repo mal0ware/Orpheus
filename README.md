@@ -1,5 +1,7 @@
 # 🎵 Orpheus
 
+[![CI](https://github.com/mal0ware/Orpheus/actions/workflows/ci.yml/badge.svg)](https://github.com/mal0ware/Orpheus/actions/workflows/ci.yml)
+
 Keeps Claude in sync with your REAPER session.
 
 Orpheus is an [MCP](https://modelcontextprotocol.io) server that connects Claude (Claude Code,
@@ -19,9 +21,9 @@ changes anything, and every change can be undone.
 
 It's built for one songwriter-producer working in REAPER, with lyrics in Google Sheets.
 
-> **Status (2026-10-27):** early, pre-alpha, not on PyPI yet. It has 70 tools in the default profile
-> (fewer on a base install without the `[analysis]` extra; 72 with YuE2 switched on), 1364 passing
-> Python tests and 555 Lua checks in 8 suites (ruff and mypy clean). Much of it was used for real
+> **Status (2026-10-27; counts re-checked 2026-11-26):** early, pre-alpha, not on PyPI yet. It has 80
+> tools in the default profile (fewer on a base install without the `[analysis]` extra; 83 with YuE2
+> switched on), 1517 passing Python tests and 753 Lua checks in 10 suites (ruff and mypy clean). Much of it was used for real
 > in July on REAPER 7.78 with a song the owner owns; the rest is tested against a behavioural fake
 > of REAPER. [What works today](#what-works-today) says which is which. Change reports,
 > meter-aware bars and the bridge's automatic start were checked live on REAPER 7.83 on 10-25;
@@ -320,7 +322,7 @@ Set these in the `env` block of your MCP client config.
 | `REAPER_MCP_BRIDGE_DIR` | a folder | Where the bridge's request and response files live (default `~/.orpheus_bridge`). |
 | `ORPHEUS_AUTOSTART_BRIDGE` | `1` (default), `0` | Whether a call starts the bridge in an open REAPER by itself. |
 | `ORPHEUS_REAPER_EXE` | a path | The REAPER program, if it isn't in the usual install folder. |
-| `ORPHEUS_NC_BACKENDS` | e.g. `yue2` | Switches on named non-commercial backends; `yue2` adds `render_sketch`. |
+| `ORPHEUS_NC_BACKENDS` | e.g. `yue2` | Switches on named non-commercial backends; `yue2` adds `render_sketch`, `resing_section` and `list_yue2_adapters`. |
 | `ORPHEUS_YUE2_DIR` | a folder | Where yue2.cpp and the YuE2 weights live (default `~/.orpheus/yue2`). |
 | `ORPHEUS_SKETCH_DIR` | a folder | Where rendered sketches are saved (default `~/.orpheus/sketches`). |
 | `ORPHEUS_LIBRARY_DIR` | a folder | Where fetched library instruments live (default `~/.orpheus/library`). |
