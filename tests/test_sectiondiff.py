@@ -167,13 +167,21 @@ def test_candidates_group_repeats_and_isolate_unrelated():
     assert len(groups[1].members) == 1
 
 
-def test_a_lag_is_measured_in_real_seconds_at_22050_hz():
+@pytest.mark.parametrize("sr", [16000, 22050, 44100])
+def test_a_lag_is_measured_in_real_seconds(sr):
     """At 22.05 kHz the envelope hop is not 10 ms of samples. Frames were read as 10 ms, so
-    a repeat 2 minutes later came back about 0.27 s 'late' though it was planted exactly."""
-    s = make_section()
-    y = make_song([(2.0, s), (122.0, s)], total_s=130.0)
+    a repeat 2 minutes later came back about 0.27 s 'late' though it was planted exactly.
+    16 and 44.1 kHz have whole-sample hops and must stay exact too."""
+    rng = np.random.default_rng(1234)
+    t = np.arange(int(4.0 * sr)) / sr
+    section = 0.25 * np.sin(2 * np.pi * 440 * t) * (1 + np.sin(2 * np.pi * 1.5 * t))
+    section += 0.05 * rng.standard_normal(len(t))
+    y = 0.001 * rng.standard_normal(int(130.0 * sr))
+    for start_s in (2.0, 122.0):
+        i = int(round(start_s * sr))
+        y[i : i + len(section)] += section
     (group,) = sectiondiff.match_repeated_sections(
-        y, SR, candidates=[(2.0, 6.0), (122.0, 126.0)], corr_threshold=0.0)
+        y, sr, candidates=[(2.0, 6.0), (122.0, 126.0)], corr_threshold=0.0)
     assert group.members[1].best_lag_s == pytest.approx(0.0, abs=0.011)
     assert group.correlation > 0.9
 

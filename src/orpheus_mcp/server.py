@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Any
 
 from fastmcp import FastMCP
 
@@ -31,8 +32,19 @@ def load_instructions() -> str:
 
 INSTRUCTIONS = load_instructions()
 
+class _OrpheusMCP(FastMCP):
+    """FastMCP, with stdin moved off the standard handle before the stdio transport starts.
+    Every stdio start goes through ``run_stdio_async``: ``orpheus-mcp``, ``python -m
+    orpheus_mcp.server`` and ``fastmcp run``/``fastmcp dev`` (fastmcp.json), so all of them
+    get the Windows fix in ``_move_stdin_off_the_std_handle``."""
+
+    async def run_stdio_async(self, *args: Any, **kwargs: Any) -> None:
+        _move_stdin_off_the_std_handle()
+        await super().run_stdio_async(*args, **kwargs)
+
+
 # The FastMCP instance fastmcp.json points at.
-mcp: FastMCP = FastMCP(name="Orpheus", instructions=INSTRUCTIONS)
+mcp: FastMCP = _OrpheusMCP(name="Orpheus", instructions=INSTRUCTIONS)
 
 # Profile is selectable via env so a client can request the lean "explain" surface.
 _PROFILE = os.environ.get("ORPHEUS_TOOLSET", "default")
@@ -114,7 +126,6 @@ def main() -> None:
         print(f"✓ fetch-models complete ({len(results)} registry entries).")
         return
 
-    _move_stdin_off_the_std_handle()
     mcp.run()
 
 
@@ -133,18 +144,25 @@ def _move_stdin_off_the_std_handle() -> None:
     """
     import sys
 
-    if sys.platform == "win32" and sys.stdin is not None:
-        import ctypes
-        import msvcrt
+    global _stdin_moved
+    if _stdin_moved or sys.platform != "win32" or sys.stdin is None:
+        return
+    try:
+        fd = sys.stdin.fileno()
+    except (OSError, ValueError):
+        return  # no real stdin (an embedded interpreter): nothing to move
+    requests = os.dup(fd)
+    sys.stdin = open(requests, encoding="utf-8", errors="replace", closefd=True)  # noqa: SIM115
+    nul = os.open(os.devnull, os.O_RDONLY)
+    # For fds 0-2 the C runtime's dup2 also repoints the process's standard handle
+    # (SetStdHandle), which is what a loading DLL asks about: checked on Windows 11.
+    os.dup2(nul, fd)
+    os.close(nul)
+    _stdin_moved = True
 
-        try:
-            fd = sys.stdin.fileno()
-        except (OSError, ValueError):
-            return  # no real stdin (an embedded interpreter): nothing to move
-        requests = os.dup(fd)
-        sys.stdin = open(requests, encoding="utf-8", errors="replace", closefd=True)  # noqa: SIM115
-        nul = os.open(os.devnull, os.O_RDONLY)
-        os.dup2(nul, fd)
-        os.close(nul)
-        std_input_handle = -10
-        ctypes.windll.kernel32.SetStdHandle(std_input_handle, msvcrt.get_osfhandle(fd))
+
+_stdin_moved = False
+
+
+if __name__ == "__main__":
+    main()

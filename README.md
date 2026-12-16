@@ -23,7 +23,7 @@ It's built for one songwriter-producer working in REAPER, with lyrics in Google 
 
 > **Status (2026-10-27; counts re-checked 2026-12-16):** early, pre-alpha, not on PyPI yet. It has 80
 > tools in the default profile (fewer on a base install without the `[analysis]` extra; 83 with YuE2
-> switched on), 1581 passing Python tests and 758 Lua checks in 10 suites (ruff and mypy clean). Much of it was used for real
+> switched on), 1681 Python tests (1587 pass on the CPU with `-m "not desktop and not gpu"`, 78 skip there) and 758 Lua checks in 10 suites (ruff and mypy clean). Much of it was used for real
 > in July on REAPER 7.78 with a song the owner owns; the rest is tested against a behavioural fake
 > of REAPER. [What works today](#what-works-today) says which is which. Change reports,
 > meter-aware bars and the bridge's automatic start were checked live on REAPER 7.83 on 10-25;
@@ -156,10 +156,15 @@ listen, over the same stdio connection. It writes its own audio to a temp folder
 chord loop, a piece that changes key and tempo halfway, a section repeated with a layer added,
 sine tones, a sung verse with a drum stem) and checks each answer against what it generated. The
 server runs on the CPU with an empty model cache.
+[`tests/test_stdio_entrypoints.py`](tests/test_stdio_entrypoints.py) starts the server the three
+ways a client can (`orpheus-mcp`, `python -m orpheus_mcp.server`, `fastmcp run fastmcp.json`)
+and runs a recon through each, since on Windows the first tool that loaded scipy used to hang
+under stdio.
 
 Covered through MCP, with checks on the measurement:
 
-- `recon_reference`: tempo (120 and 140 BPM), beat and bar grid, key, loudness, and a section
+- `recon_reference`: tempo (100, 120 and 140 BPM), beat and bar grid, key (C and B-flat major),
+  loudness, and a section
   boundary within a second of the change.
 - `analyze_reference`: recon and chords questions, a region, and the timeline, `sound_at` and
   `lyric_navigate` questions answering at T1 and naming what is missing.

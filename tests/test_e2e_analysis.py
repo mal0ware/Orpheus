@@ -51,7 +51,7 @@ STEM_SEED = 8602
 
 CHORDS = {  # MIDI voicings, bass note first
     "C": [48, 60, 64, 67], "G": [43, 59, 62, 67], "Am": [45, 60, 64, 69], "F": [41, 60, 65, 69],
-    "F#": [42, 61, 66, 70],
+    "F#": [42, 61, 66, 70], "Bb": [46, 58, 62, 65], "Eb": [51, 58, 63, 67],
 }
 
 
@@ -95,6 +95,7 @@ class Audio:
     """Every file the session analyses, and what was generated into it."""
 
     loop120: str  # C G Am F, one chord a bar at 120 BPM, three times: 24 s
+    loop_bb: str  # Bb Eb F Bb, one chord a bar at 100 BPM, three times: 28.8 s
     click140: str  # clicks alone at 140 BPM
     two_sections: str  # 20 s of C at 100 BPM, then 20 s of F# at 140 BPM
     repeat: str  # an 8 s section, then the same 8 s with a 2 kHz layer entering 4 s in
@@ -110,6 +111,7 @@ class Audio:
 def make_audio(folder: Path) -> Audio:
     folder.mkdir(parents=True, exist_ok=True)
     loop = np.concatenate([_chord(c, 2.0) for c in ["C", "G", "Am", "F"] * 3])
+    loop_bb = np.concatenate([_chord(c, 2.4) for c in ["Bb", "Eb", "F", "Bb"] * 3])
     first = _with_clicks(_chord("C", TWO_SECTION_SPLIT_S), 100)
     second = _with_clicks(_chord("F#", 20.0), 140)
     section = _with_clicks(np.concatenate([_chord(c, 2.0) for c in ["C", "G", "Am", "F"]]), 120)
@@ -126,6 +128,7 @@ def make_audio(folder: Path) -> Audio:
     dirty[gap] = 0.2 * rng.standard_normal(int(gap.sum()))
     return Audio(
         loop120=_write(folder / "loop 120.wav", _with_clicks(loop, 120)),
+        loop_bb=_write(folder / "loop b flat.wav", _with_clicks(loop_bb, 100)),
         click140=_write(folder / "click 140.wav", _clicks(140, 20.0)),
         two_sections=_write(folder / "two sections.wav", np.concatenate([first, second])),
         repeat=_write(folder / "repeat.wav", np.concatenate([section, layered])),
@@ -208,6 +211,7 @@ def _calls(a: Audio, s, vocal: Path, sketch_wav: Path) -> list[tuple[str, str, d
     return [
         ("recon_loop", "recon_reference", {"file": a.loop120}),
         ("recon_click", "recon_reference", {"file": a.click140}),
+        ("recon_bb", "recon_reference", {"file": a.loop_bb}),
         ("recon_two", "recon_reference", {"file": a.two_sections}),
         ("ask_recon", "analyze_reference", {"file": a.loop120}),
         ("ask_chords", "analyze_reference", {"file": a.loop120, "question_focus": "chords"}),
@@ -329,6 +333,13 @@ def test_recon_hears_120_bpm_in_c_major_with_a_bar_every_two_seconds(run):
     assert r["lufs_integrated"] is not None and -30 < r["lufs_integrated"] < -5
     assert abs(r["tuning_offset_cents"]) < 10  # every sine is on A440
     json.dumps(r)  # plain JSON all the way down (no numpy scalars)
+
+
+def test_recon_hears_b_flat_major_at_100_bpm(run):
+    r = run.ok("recon_bb")
+    assert r["tempo_bpm"] == pytest.approx(100.0, abs=1.5)
+    assert r["key"]["root"] in ("A#", "Bb") and r["key"]["mode"] == "major"  # spelled A#
+    assert np.median(np.diff(r["grid"]["downbeats_s"])) == pytest.approx(2.4, abs=0.05)
 
 
 def test_recon_hears_140_bpm_in_a_click_track(run):
