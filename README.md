@@ -129,6 +129,26 @@ stem import, item cloning, those fifteen bridge commands, hot reload, and analys
 200-second song (separation, lyrics, sections). The full-song composer and the chord and lyric
 quality still need a live check by ear. The [dev-log](docs/dev-log.md) has the details.
 
+### End-to-end check
+
+[`tests/test_e2e_session.py`](tests/test_e2e_session.py) starts Orpheus the way an MCP client
+does (`orpheus-mcp` in its own process, spoken to over stdio) and runs a short session against a
+fake REAPER. It lists the tools, sets a tempo map, writes chords, bass, drums and a melody on four
+tracks, adds markers, an EQ cut and the telephone recipe, sets a level and a colour, puts the band
+in a folder, notices a mute made by hand with `project_changes`, bounces the mix and saves. The
+tests then check what ended up in the fake project: notes on their beats, effect settings, the
+tempo map, the folder and the bounced file.
+
+[`examples/demo_session.py`](examples/demo_session.py) runs the same session and writes
+[`examples/demo_transcript.md`](examples/demo_transcript.md), every call with its answer. The
+test regenerates the transcript and fails if it differs from the committed one.
+
+What's faked is REAPER. [`tests/fake_reaper.py`](tests/fake_reaper.py) keeps the project in
+memory and does the bridge's beat, tick and bar math, and the Lua bridge is checked on its own
+against a stubbed REAPER API (`scripts/run_lua_tests.py`). Nothing plays, the bounced WAV is a
+test tone, and the fake's plug-ins show no values. So the check covers the server, the protocol
+and what each tool writes; whether it sounds right still takes a run in real REAPER.
+
 ## How a song gets made
 
 1. You write lyrics, sections and chord charts in your Google Sheet.
