@@ -618,12 +618,12 @@ Keys, bass and drums in one folder.
   "fx_chain": [
    {
     "bypassed": false,
-    "name": "ReaSynth",
+    "name": "VSTi: ReaSynth (Cockos)",
     "params": {}
    },
    {
     "bypassed": false,
-    "name": "ReaEQ",
+    "name": "VST: ReaEQ (Cockos)",
     "params": {}
    }
   ],
@@ -642,7 +642,7 @@ Keys, bass and drums in one folder.
   "fx_chain": [
    {
     "bypassed": false,
-    "name": "ReaSynth",
+    "name": "VSTi: ReaSynth (Cockos)",
     "params": {}
    }
   ],
@@ -661,17 +661,17 @@ Keys, bass and drums in one folder.
   "fx_chain": [
    {
     "bypassed": false,
-    "name": "ReaSamplOmatic5000",
+    "name": "VSTi: ReaSamplOmatic5000 (Cockos)",
     "params": {}
    },
    {
     "bypassed": false,
-    "name": "ReaSamplOmatic5000",
+    "name": "VSTi: ReaSamplOmatic5000 (Cockos)",
     "params": {}
    },
    {
     "bypassed": false,
-    "name": "ReaSamplOmatic5000",
+    "name": "VSTi: ReaSamplOmatic5000 (Cockos)",
     "params": {}
    }
   ],
@@ -690,27 +690,27 @@ Keys, bass and drums in one folder.
   "fx_chain": [
    {
     "bypassed": false,
-    "name": "ReaSynth",
+    "name": "VSTi: ReaSynth (Cockos)",
     "params": {}
    },
    {
     "bypassed": false,
-    "name": "RBJ Highpass/Lowpass Filters",
+    "name": "JS: RBJ Highpass/Lowpass Filters",
     "params": {}
    },
    {
     "bypassed": false,
-    "name": "ReaEQ",
+    "name": "VST: ReaEQ (Cockos)",
     "params": {}
    },
    {
     "bypassed": false,
-    "name": "Saturation",
+    "name": "JS: Saturation",
     "params": {}
    },
    {
     "bypassed": false,
-    "name": "ReaComp",
+    "name": "VST: ReaComp (Cockos)",
     "params": {}
    }
   ],

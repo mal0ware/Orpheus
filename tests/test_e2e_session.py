@@ -189,9 +189,16 @@ def test_markers_sit_on_their_bars(run):
 
 def test_list_tracks_shows_each_chain_and_item_count(run):
     rows = {r["name"]: r for r in run.result("list_tracks")}
-    assert [f["name"] for f in rows["Keys"]["fx_chain"]] == ["ReaSynth", "ReaEQ"]
+    # each name as REAPER shows it, in the order the chain was built
+    assert [f["name"] for f in rows["Keys"]["fx_chain"]] == [
+        "VSTi: ReaSynth (Cockos)", "VST: ReaEQ (Cockos)"]
     assert [f["name"] for f in rows["Lead"]["fx_chain"]] == [
-        "ReaSynth", "RBJ Highpass/Lowpass Filters", "ReaEQ", "Saturation", "ReaComp"]
+        "VSTi: ReaSynth (Cockos)", "JS: RBJ Highpass/Lowpass Filters", "VST: ReaEQ (Cockos)",
+        "JS: Saturation", "VST: ReaComp (Cockos)"]
+    # the plug-in maps still find a decorated name, as set_fx_param and recipes match them
+    from orpheus_mcp.tools.mix import _plugin_entry
+
+    assert _plugin_entry("VST: ReaEQ (Cockos)", load_param_maps())[0] == "ReaEQ"
     assert rows["Band"]["fx_chain"] == [] and rows["Band"]["num_items"] == 0
     assert rows["Drums"]["num_items"] == 1
     assert [rows[n]["index"] for n in ("Band", "Keys", "Bass", "Drums", "Lead")] == [1, 2, 3, 4, 5]

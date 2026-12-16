@@ -33,8 +33,9 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG
 
     @mcp.tool(annotations=_RO)
     def list_tracks() -> list[TrackSpec]:
-        """The typed track tree, in REAPER's order: index, name, vol/pan, mute/solo, FX-chain
-        names (instruments included) and item count. ``notes`` stays empty here: read a
+        """The typed track tree, in REAPER's order: index, name, vol/pan, mute/solo, the FX
+        chain in order (instruments included, each named as REAPER shows it, e.g.
+        "VSTi: ReaSynth (Cockos)") and item count. ``notes`` stays empty here: read a
         track's MIDI with get_track_midi."""
         rows = BridgeClient().call("list_tracks") or []
         return [

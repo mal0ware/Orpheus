@@ -195,9 +195,23 @@ async def test_tool_list_tracks_names_the_fx_chain_and_counts_items(mcp_client):
         await c.call_tool("add_fx_by_name", {"track": "Keys", "name": "ReaEQ"})
         rows = (await c.call_tool("list_tracks", {})).structured_content["result"]
     keys, empty = rows
-    assert [f["name"] for f in keys["fx_chain"]] == ["ReaSynth", "ReaEQ"]
+    # names as REAPER shows them, in the order the chain was built
+    assert [f["name"] for f in keys["fx_chain"]] == ["VSTi: ReaSynth (Cockos)",
+                                                    "VST: ReaEQ (Cockos)"]
     assert (keys["index"], keys["num_items"]) == (1, 1)
     assert (empty["fx_chain"], empty["index"], empty["num_items"]) == ([], 2, 0)
+
+
+async def test_tool_list_tracks_keeps_the_order_the_chain_was_built_in(mcp_client):
+    async with mcp_client as c:
+        await c.call_tool("create_track", {"name": "Pad"})
+        await c.call_tool("add_fx_by_name", {"track": "Pad", "name": "ReaEQ"})
+        await c.call_tool("add_instrument", {"track": "Pad", "name": "ReaSynth"})
+        await c.call_tool("add_fx_by_name", {"track": "Pad", "name": "Saturation"})
+        await c.call_tool("remove_fx", {"track": "Pad", "fx_index": 0})
+        rows = (await c.call_tool("list_tracks", {})).structured_content["result"]
+    assert [f["name"] for f in rows[0]["fx_chain"]] == ["VSTi: ReaSynth (Cockos)",
+                                                        "JS: Saturation"]
 
 
 def test_list_tracks_reads_an_empty_or_missing_fx_list_as_none():

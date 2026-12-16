@@ -94,7 +94,9 @@ class TrackSpec(BaseModel):
 
 
 def fx_chain_from_bridge(row: dict) -> list[FXSpec]:
-    """A bridge ``list_tracks`` row's FX names as FXSpecs. The bridge's JSON encoder sends an
+    """A bridge ``list_tracks`` row's FX names as FXSpecs, kept as REAPER shows them
+    ("VST: ReaEQ (Cockos)"): the param maps and recipes match a plug-in by its name appearing
+    inside that, so nothing is stripped here. The bridge's JSON encoder sends an
     empty Lua table as ``{}``, and an older bridge sends no ``fx`` at all: both are no FX."""
     names = row.get("fx") or []
     return [FXSpec(name=str(n)) for n in names] if isinstance(names, list) else []

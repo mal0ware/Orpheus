@@ -23,7 +23,7 @@ It's built for one songwriter-producer working in REAPER, with lyrics in Google 
 
 > **Status (2026-10-27; counts re-checked 2026-12-16):** early, pre-alpha, not on PyPI yet. It has 80
 > tools in the default profile (fewer on a base install without the `[analysis]` extra; 83 with YuE2
-> switched on), 1548 passing Python tests and 756 Lua checks in 10 suites (ruff and mypy clean). Much of it was used for real
+> switched on), 1548 passing Python tests and 758 Lua checks in 10 suites (ruff and mypy clean). Much of it was used for real
 > in July on REAPER 7.78 with a song the owner owns; the rest is tested against a behavioural fake
 > of REAPER. [What works today](#what-works-today) says which is which. Change reports,
 > meter-aware bars and the bridge's automatic start were checked live on REAPER 7.83 on 10-25;
@@ -146,7 +146,9 @@ test regenerates the transcript and fails if it differs from the committed one.
 What's faked is REAPER. [`tests/fake_reaper.py`](tests/fake_reaper.py) keeps the project in
 memory and does the bridge's beat, tick and bar math, and the Lua bridge is checked on its own
 against a stubbed REAPER API (`scripts/run_lua_tests.py`). Nothing plays, the bounced WAV is a
-test tone, and the fake's plug-ins show no values. So the check covers the server, the protocol
+test tone, and the fake's plug-ins show no values. Their param names are made up too: the demo
+takes them from the recipe file (`with_fx_param_names` in the fake), so the recipes' check of each
+param's name never sees what a real plug-in reports. So the check covers the server, the protocol
 and what each tool writes; whether it sounds right still takes a run in real REAPER.
 
 ## How a song gets made

@@ -140,6 +140,9 @@ class FakeTrack:
     # separate from `fx` (which add_instrument/list_tracks use) so this task's additions
     # never touch that established behavior.
     fx_chain: list[FakeFxInstance] = field(default_factory=list)
+    # REAPER has ONE FX chain. The order things were added to it across `fx` (an instrument
+    # name) and `fx_chain` (a FakeFxInstance), so list_tracks can name the chain in order.
+    chain_order: list = field(default_factory=list)
     # I_SOLO as REAPER models it: 0=off, 1=solo, 2=solo-in-place (SIP). Kept distinct from
     # the `solo` bool (which list_tracks reports) because render_track_region round-trips
     # the exact 0/1/2 value and asserts SIP (=2) on the target during a render (§15.2).
@@ -459,6 +462,38 @@ def _wav_is_silent(path: Path) -> bool:
     return all(b == 0 for b in data)
 
 
+def reaper_fx_name(name: str, instrument: bool = False) -> str:
+    """A plug-in name as TrackFX_GetFXName gives it: "VSTi: ReaSynth (Cockos)",
+    "VST: ReaEQ (Cockos)", "JS: Saturation". Names that already carry a type prefix are kept.
+    The fake's guess for anything else: an instrument is a VSTi, an effect a stock JSFX."""
+    if name.startswith(("VST: ", "VSTi: ", "VST3: ", "VST3i: ", "JS: ", "CLAP: ", "AU: ")):
+        return name
+    if name.startswith("RS5K:"):  # add_sampler_zones' marker for one sampler instance
+        name = "ReaSamplOmatic5000"
+    if name.startswith("Rea"):
+        return f"{'VSTi' if instrument else 'VST'}: {name} (Cockos)"
+    return f"VSTi: {name}" if instrument else f"JS: {name}"
+
+
+def track_fx_names(tr: FakeTrack) -> list[str]:
+    """The track's one FX chain as REAPER lists it: in the order it was built. Anything put on
+    the track directly (a test building a FakeTrack) follows, instruments first."""
+    out: list[str] = []
+    left_inst = list(tr.fx)
+    left_fx = list(tr.fx_chain)
+    for entry in tr.chain_order:
+        if isinstance(entry, FakeFxInstance):
+            if any(e is entry for e in left_fx):
+                left_fx = [e for e in left_fx if e is not entry]
+                out.append(reaper_fx_name(entry.name))
+        elif entry in left_inst:
+            left_inst.remove(entry)
+            out.append(reaper_fx_name(entry, instrument=True))
+    out += [reaper_fx_name(n, instrument=True) for n in left_inst]
+    out += [reaper_fx_name(f.name) for f in left_fx]
+    return out
+
+
 def make_handlers(project: FakeReaperProject) -> dict:
     """Build the M1 handler dict (fn -> callable(params) -> result) over a project."""
 
@@ -485,9 +520,9 @@ def make_handlers(project: FakeReaperProject) -> dict:
                 "mute": tr.mute,
                 "solo": tr.solo,
                 "num_items": len(tr.takes) + len(tr.items),
-                # REAPER has one FX chain; the fake keeps instruments (add_instrument) and
-                # effects (add_fx_by_name) apart, so instruments come first here.
-                "fx": list(tr.fx) + [f.name for f in tr.fx_chain],
+                # TrackFX_GetFXName: the whole chain in the order it was built, each name as
+                # REAPER shows it ("VSTi: ReaSynth (Cockos)", "JS: Saturation").
+                "fx": track_fx_names(tr),
             }
             for i, tr in enumerate(project.tracks)
         ]
@@ -664,11 +699,13 @@ def make_handlers(project: FakeReaperProject) -> dict:
                 return {"track": tr.guid, "loaded": "drumkit", "already_present": True}
             for _voice, _path in (p.get("samples") or {}).items():
                 tr.fx.append("ReaSamplOmatic5000")
+                tr.chain_order.append("ReaSamplOmatic5000")
             return {"track": tr.guid, "loaded": "drumkit", "already_present": False}
         name = p["name"]
         if name in tr.fx:
             return {"track": tr.guid, "loaded": name, "already_present": True}
         tr.fx.append(name)
+        tr.chain_order.append(name)
         return {"track": tr.guid, "loaded": name, "already_present": False}
 
     # -- import_audio_files — the executable spec for the Lua handler ---------------- #
@@ -1127,6 +1164,7 @@ def make_handlers(project: FakeReaperProject) -> dict:
                 failed.append({"zone": i, "error": "invalid zone spec"})
                 continue
             tr.fx.append(f"RS5K:{z['file']}:{lo}-{hi}@{root}")
+            tr.chain_order.append(tr.fx[-1])
             added += 1
         return {"track_guid": tr.guid, "zones_added": added, "failed": failed}
 
@@ -1301,6 +1339,7 @@ def make_handlers(project: FakeReaperProject) -> dict:
             if existing_fx.name == name:
                 return {"track": tr.guid, "fx_index": i, "already_present": True}
         tr.fx_chain.append(FakeFxInstance(name=name))
+        tr.chain_order.append(tr.fx_chain[-1])
         return {"track": tr.guid, "fx_index": len(tr.fx_chain) - 1, "already_present": False}
 
     def remove_fx(p):
@@ -1310,6 +1349,7 @@ def make_handlers(project: FakeReaperProject) -> dict:
             raise ValueError(f"remove_fx: no effect at index {idx} (the track has "
                              f"{len(tr.fx_chain)})")
         gone = tr.fx_chain.pop(idx)
+        tr.chain_order = [e for e in tr.chain_order if e is not gone]
         return {"track": tr.guid, "removed": gone.name, "fx_count": len(tr.fx_chain)}
 
     def set_fx_param(p):
@@ -1648,7 +1688,6 @@ def make_handlers(project: FakeReaperProject) -> dict:
     }
 
 
-
 def with_fx_param_names(handlers: dict) -> dict:
     """``handlers`` with get_fx_params reporting the real param names of the plug-ins the effect
     recipes use (from ``data/effect_recipes.json``), as REAPER does; the plain fake reports
@@ -1674,6 +1713,7 @@ def with_fx_param_names(handlers: dict) -> dict:
 
     handlers["get_fx_params"] = get_fx_params
     return handlers
+
 
 class FakeReaperBridge:
     """Stand-in for the in-REAPER Lua poll loop. Mirrors the wire protocol exactly.

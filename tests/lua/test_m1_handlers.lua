@@ -346,6 +346,15 @@ do
   eq(#listed["Keys"].fx, 1, "list_tracks: Keys has one FX")
   eq(listed["Keys"].fx[1], "ReaSynth", "list_tracks names the instrument")
   eq(#listed["Bass"].fx, 0, "list_tracks: a track with no FX lists none")
+  -- REAPER's TrackFX_GetFXName decorates names ("VST: ReaEQ (Cockos)"): passed on as is, in
+  -- chain order
+  for _, tr in ipairs(proj.tracks) do
+    if tr.name == "Keys" then tr.fx[#tr.fx + 1] = "VST: ReaEQ (Cockos)" end
+  end
+  listed = {}
+  for _, row in ipairs(call("list_tracks").result) do listed[row.name] = row end
+  eq(#listed["Keys"].fx, 2, "list_tracks: Keys has two FX")
+  eq(listed["Keys"].fx[2], "VST: ReaEQ (Cockos)", "list_tracks keeps REAPER's decorated name")
 end
 
 -- 12. add_marker places a named marker and returns {name, bar, index}
