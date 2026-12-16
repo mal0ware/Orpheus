@@ -13,7 +13,9 @@ tagger or the cached artifact (§9 tool contract).
 
 from __future__ import annotations
 
+import contextlib
 import math
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
@@ -124,7 +126,10 @@ class PannsTagger:
         import panns_inference
 
         checkpoint_path = _panns_checkpoint_path()
-        with model_registry.GPU_SEMAPHORE:  # §15.5: serialize ALL GPU model loads
+        # panns_inference prints "GPU number: N" when it loads onto CUDA. Over stdio, stdout
+        # is the MCP stream, and a stray line there breaks the client's next read: send it to
+        # stderr (the server log) instead.
+        with model_registry.GPU_SEMAPHORE, contextlib.redirect_stdout(sys.stderr):
             self._sed = panns_inference.SoundEventDetection(
                 checkpoint_path=str(checkpoint_path), device="cuda"
             )
@@ -156,11 +161,17 @@ def _panns_checkpoint_path() -> Path:
     filename = _filename_for_url(entry.checkpoint_url, entry.id)
     path = model_registry.checkpoint_dir(entry.id) / filename
     if not path.is_file():
-        raise FileNotFoundError(
+        raise PannsCheckpointMissing(
             f"PANNs SED checkpoint not found at {path}. Run `orpheus-mcp fetch-models` "
             "(Task 0.2) first."
         )
     return path
+
+
+class PannsCheckpointMissing(FileNotFoundError):
+    """The tagger's checkpoint was never fetched (``orpheus-mcp fetch-models``). A
+    ``FileNotFoundError`` as before, typed so ``analyze_reference`` can answer at the tier it
+    has and name what is missing instead of failing the whole question."""
 
 
 def _ensure_audioset_labels_csv() -> None:

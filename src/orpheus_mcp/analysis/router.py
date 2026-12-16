@@ -50,7 +50,12 @@ from orpheus_mcp.analysis import model_registry
 from orpheus_mcp.analysis.config import CFG
 from orpheus_mcp.analysis.model_registry import classes_for_target
 from orpheus_mcp.analysis.separation import SeparationError, SeparatorEnvMissing, separate_region
-from orpheus_mcp.analysis.timeline import crop_timeline, most_exposed_window, target_absent
+from orpheus_mcp.analysis.timeline import (
+    PannsCheckpointMissing,
+    crop_timeline,
+    most_exposed_window,
+    target_absent,
+)
 from orpheus_mcp.analysis.verify import ensemble_avg_wave
 from orpheus_mcp.models import AnswerEnvelope, GateSet, Recon, StemHandle, StemResult, Window
 
@@ -846,7 +851,7 @@ def analyze_reference(
     if question_class == "timeline":
         try:
             tl = _get_timeline()
-        except (_ref.ReferenceEnvMissing, ImportError) as exc:
+        except (_ref.ReferenceEnvMissing, PannsCheckpointMissing, ImportError) as exc:
             capped_by_missing_extra = "analysis"
             notes.append(f"instrument timeline unavailable ([analysis] extra): {exc}")
             return _finish()
@@ -867,9 +872,20 @@ def analyze_reference(
     if question_class == "lyric_navigate":
         if not quote:
             raise ValueError("question_focus='lyric_navigate' requires a lyric `quote`.")
-        located = _ref.locate_lyric(
-            file, quote, occurrence, cache=fs, asr=asr, tagger=tagger, engine=engine
-        )
+        from orpheus_mcp.analysis.lyrics import LyricsAsrEnvMissing
+
+        try:
+            located = _ref.locate_lyric(
+                file, quote, occurrence, cache=fs, asr=asr, tagger=tagger, engine=engine
+            )
+        except (_ref.ReferenceEnvMissing, PannsCheckpointMissing, ImportError) as exc:
+            capped_by_missing_extra = "analysis"
+            notes.append(f"lyric index unavailable ([analysis] extra): {exc}")
+            return _finish()
+        except (SeparatorEnvMissing, SeparationError, LyricsAsrEnvMissing) as exc:
+            capped_by_missing_extra = "separation"
+            notes.append(f"lyric index unavailable ([separation] extra): {exc}")
+            return _finish()
         if located.status == "no_vocals" or not located.matches:
             notes.append("no lyric match for the quote — nothing to navigate from.")
             return _finish()
@@ -922,7 +938,7 @@ def analyze_reference(
     if tagger_engine is None and (verify is None or timeline is None):
         try:
             tagger_engine = _ref._resolve_tagger(None)
-        except (_ref.ReferenceEnvMissing, ImportError) as exc:
+        except (_ref.ReferenceEnvMissing, PannsCheckpointMissing, ImportError) as exc:
             capped_by_missing_extra = "analysis"
             notes.append(f"tagger unavailable ([analysis] extra): {exc}")
             return _finish()
@@ -933,7 +949,7 @@ def analyze_reference(
             file, cache=fs, tagger=tagger_engine
         )
         _bump("T2")
-    except (_ref.ReferenceEnvMissing, ImportError) as exc:
+    except (_ref.ReferenceEnvMissing, PannsCheckpointMissing, ImportError) as exc:
         capped_by_missing_extra = "analysis"
         notes.append(f"instrument timeline unavailable ([analysis] extra): {exc}")
         return _finish()
