@@ -167,6 +167,17 @@ def test_candidates_group_repeats_and_isolate_unrelated():
     assert len(groups[1].members) == 1
 
 
+def test_a_lag_is_measured_in_real_seconds_at_22050_hz():
+    """At 22.05 kHz the envelope hop is not 10 ms of samples. Frames were read as 10 ms, so
+    a repeat 2 minutes later came back about 0.27 s 'late' though it was planted exactly."""
+    s = make_section()
+    y = make_song([(2.0, s), (122.0, s)], total_s=130.0)
+    (group,) = sectiondiff.match_repeated_sections(
+        y, SR, candidates=[(2.0, 6.0), (122.0, 126.0)], corr_threshold=0.0)
+    assert group.members[1].best_lag_s == pytest.approx(0.0, abs=0.011)
+    assert group.correlation > 0.9
+
+
 def test_discovery_finds_planted_repeats():
     """Discovery slides fixed anchors, so a found group's WINDOWS may straddle the
     planted section edges — the honest discovered property is the repeat PERIOD: the

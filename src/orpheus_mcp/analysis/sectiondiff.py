@@ -45,6 +45,13 @@ __all__ = [
 _HOP_S = 0.010
 _ENV_FLOOR_DB = -60.0
 
+
+def _hop_samples(sr: int) -> int:
+    """The envelope hop in whole samples. Times convert with ``hop / sr``, not ``_HOP_S``:
+    at 22.05 kHz the hop is 220 samples (9.977 ms), and reading frames as 10 ms put
+    every window 0.2% late, 20 ms at 8 s and 0.4 s three minutes in."""
+    return max(1, int(round(_HOP_S * sr)))
+
 # The §8-style band split the rest of the analysis stack speaks (compare_character's
 # spectral bands) — deltas here must be phrased in the same vocabulary.
 _BANDS: tuple[tuple[str, float, float], ...] = (
@@ -154,7 +161,7 @@ def _mono(y: np.ndarray) -> np.ndarray:
 def _envelope_db(y: np.ndarray, sr: int) -> np.ndarray:
     """10 ms RMS envelope in dB, floored at ``_ENV_FLOOR_DB`` so digital silence does
     not dominate a correlation with -inf outliers."""
-    hop = max(1, int(round(_HOP_S * sr)))
+    hop = _hop_samples(sr)
     n = len(y) // hop
     if n == 0:
         return np.full(1, _ENV_FLOOR_DB)
@@ -222,14 +229,15 @@ def match_repeated_sections(
     """
     mono = _mono(y)
     env = _envelope_db(mono, sr)
-    max_lag_f = int(round(0.5 / _HOP_S))
+    hop_s = _hop_samples(sr) / sr
+    max_lag_f = int(round(0.5 / hop_s))
 
     if candidates is not None:
-        min_len_f = int(round(min_len_s / _HOP_S))
+        min_len_f = int(round(min_len_s / hop_s))
         groups: list[dict] = []  # {"anchor_f", "len_f", "members", "corrs"}
         for start_s, end_s in candidates:
-            s_f = int(round(start_s / _HOP_S))
-            e_f = int(round(end_s / _HOP_S))
+            s_f = int(round(start_s / hop_s))
+            e_f = int(round(end_s / hop_s))
             length_f = e_f - s_f
             if length_f < min_len_f or s_f < 0 or e_f > len(env):
                 continue
@@ -239,7 +247,7 @@ def match_repeated_sections(
                 lag_f, corr = _best_lag(env, g["anchor_f"], s_f, cmp_len, max_lag_f)
                 if corr >= corr_threshold:
                     g["members"].append(
-                        SectionMember(start_s=start_s, end_s=end_s, best_lag_s=lag_f * _HOP_S)
+                        SectionMember(start_s=start_s, end_s=end_s, best_lag_s=lag_f * hop_s)
                     )
                     g["corrs"].append(corr)
                     placed = True
@@ -264,7 +272,7 @@ def match_repeated_sections(
         ]
 
     # -- discovery mode -------------------------------------------------- #
-    length_f = int(round(min_len_s / _HOP_S))
+    length_f = int(round(min_len_s / hop_s))
     if length_f < 2 or len(env) < 2 * length_f:
         return []
     windows = np.lib.stride_tricks.sliding_window_view(env, length_f)
@@ -281,7 +289,7 @@ def match_repeated_sections(
             continue  # silence anchors match nothing
         corr = (centered @ anchor) / np.maximum(norms * anchor_norm, 1e-12)
         corr[max(0, a_f - length_f + 1) : a_f + length_f] = -1.0  # exclude self-overlap
-        members = [SectionMember(a_f * _HOP_S, (a_f + length_f) * _HOP_S, 0.0)]
+        members = [SectionMember(a_f * hop_s, (a_f + length_f) * hop_s, 0.0)]
         member_corrs: list[float] = []
         taken = covered.copy()
         taken[a_f : a_f + length_f] = True
@@ -291,7 +299,7 @@ def match_repeated_sections(
                 break
             if taken[p : p + length_f].any():
                 continue
-            members.append(SectionMember(p * _HOP_S, (p + length_f) * _HOP_S, 0.0))
+            members.append(SectionMember(p * hop_s, (p + length_f) * hop_s, 0.0))
             member_corrs.append(float(corr[p]))
             taken[p : p + length_f] = True
         if len(members) >= 2:
