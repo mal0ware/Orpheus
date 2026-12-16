@@ -485,6 +485,9 @@ def make_handlers(project: FakeReaperProject) -> dict:
                 "mute": tr.mute,
                 "solo": tr.solo,
                 "num_items": len(tr.takes) + len(tr.items),
+                # REAPER has one FX chain; the fake keeps instruments (add_instrument) and
+                # effects (add_fx_by_name) apart, so instruments come first here.
+                "fx": list(tr.fx) + [f.name for f in tr.fx_chain],
             }
             for i, tr in enumerate(project.tracks)
         ]
@@ -1518,6 +1521,10 @@ def make_handlers(project: FakeReaperProject) -> dict:
                 bar, beat = project.bar_beat_at(t)
                 markers.append({"index": len(markers) + 1, "name": m["name"], "time_s": t,
                                 "bar": bar, "beat": beat})
+        # EnumProjectMarkers3 walks them in timeline order, not the order they were added in;
+        # ``index`` stays the number REAPER gave each one when it was added.
+        markers.sort(key=lambda m: m["time_s"])
+        regions.sort(key=lambda r: r["start_s"])
         return markers, regions
 
     def get_project_timeline(_p):
@@ -1640,6 +1647,33 @@ def make_handlers(project: FakeReaperProject) -> dict:
         for name, fn in handlers.items()
     }
 
+
+
+def with_fx_param_names(handlers: dict) -> dict:
+    """``handlers`` with get_fx_params reporting the real param names of the plug-ins the effect
+    recipes use (from ``data/effect_recipes.json``), as REAPER does; the plain fake reports
+    'param0', 'param1', ... Returns the same dict."""
+    from orpheus_mcp import recipes
+
+    names: dict[str, dict[int, str]] = {}
+    for fx, entry in recipes.load_recipes()["plugins"].items():
+        names[fx] = {pe["index"]: pe["expect"] + " (x)" for pe in entry["params"].values()}
+    plain = handlers["get_fx_params"]
+
+    def get_fx_params(p):
+        res = plain(p)
+        known = names.get(res["fx_name"]) or names.get(res["fx_name"].removeprefix("JS: "), {})
+        top = max(known, default=-1)
+        params = {row["index"]: row for row in res["params"]}
+        for i in range(top + 1):
+            params.setdefault(i, {"index": i, "name": f"param{i}", "value": 0.0})
+            if i in known:
+                params[i]["name"] = known[i]
+        res["params"] = [params[i] for i in sorted(params)]
+        return res
+
+    handlers["get_fx_params"] = get_fx_params
+    return handlers
 
 class FakeReaperBridge:
     """Stand-in for the in-REAPER Lua poll loop. Mirrors the wire protocol exactly.

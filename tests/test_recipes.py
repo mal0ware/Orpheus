@@ -9,7 +9,13 @@ from pathlib import Path
 import pytest
 from fastmcp import Client, FastMCP
 
-from fake_reaper import FakeReaperBridge, FakeReaperProject, FakeTrack, make_handlers
+from fake_reaper import (
+    FakeReaperBridge,
+    FakeReaperProject,
+    FakeTrack,
+    make_handlers,
+    with_fx_param_names,
+)
 from orpheus_mcp import jsfx, recipes
 from orpheus_mcp.bridge.client import BridgeClient
 from orpheus_mcp.registry import register_tools
@@ -171,26 +177,7 @@ def test_install_jsfx_needs_a_resource_folder(monkeypatch):
 def _named_handlers(project: FakeReaperProject) -> dict:
     """The fake bridge, with get_fx_params reporting each plug-in's real param names (the fake
     alone reports 'param0', 'param1', ...)."""
-    handlers = make_handlers(project)
-    names: dict[str, dict[int, str]] = {}
-    for fx, entry in recipes.load_recipes()["plugins"].items():
-        names[fx] = {pe["index"]: pe["expect"] + " (x)" for pe in entry["params"].values()}
-    plain = handlers["get_fx_params"]
-
-    def get_fx_params(p):
-        res = plain(p)
-        known = names.get(res["fx_name"]) or names.get(res["fx_name"].removeprefix("JS: "), {})
-        top = max(known, default=-1)
-        params = {row["index"]: row for row in res["params"]}
-        for i in range(top + 1):
-            params.setdefault(i, {"index": i, "name": f"param{i}", "value": 0.0})
-            if i in known:
-                params[i]["name"] = known[i]
-        res["params"] = [params[i] for i in sorted(params)]
-        return res
-
-    handlers["get_fx_params"] = get_fx_params
-    return handlers
+    return with_fx_param_names(make_handlers(project))
 
 
 @pytest.fixture

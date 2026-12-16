@@ -186,6 +186,28 @@ async def test_tool_create_track_then_list(mcp_client):
         assert tracks.data[0].guid == guid
 
 
+async def test_tool_list_tracks_names_the_fx_chain_and_counts_items(mcp_client):
+    async with mcp_client as c:
+        await c.call_tool("create_track", {"name": "Keys"})
+        await c.call_tool("create_track", {"name": "Empty"})
+        await c.call_tool("create_chord_progression",
+                          {"track": "Keys", "chords": "i-iv", "key": "A"})
+        await c.call_tool("add_fx_by_name", {"track": "Keys", "name": "ReaEQ"})
+        rows = (await c.call_tool("list_tracks", {})).structured_content["result"]
+    keys, empty = rows
+    assert [f["name"] for f in keys["fx_chain"]] == ["ReaSynth", "ReaEQ"]
+    assert (keys["index"], keys["num_items"]) == (1, 1)
+    assert (empty["fx_chain"], empty["index"], empty["num_items"]) == ([], 2, 0)
+
+
+def test_list_tracks_reads_an_empty_or_missing_fx_list_as_none():
+    from orpheus_mcp.models import fx_chain_from_bridge
+
+    assert fx_chain_from_bridge({"fx": {}}) == []  # the bridge's encoding of an empty table
+    assert fx_chain_from_bridge({}) == []  # a bridge from before fx was listed
+    assert [f.name for f in fx_chain_from_bridge({"fx": ["ReaComp"]})] == ["ReaComp"]
+
+
 async def test_tool_set_tempo_roundtrips_through_project_info(mcp_client):
     async with mcp_client as c:
         await c.call_tool("set_tempo", {"bpm": 84.0})
