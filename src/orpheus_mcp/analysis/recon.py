@@ -8,7 +8,7 @@ Locked implementation choices (task 1.3 brief, do not re-decide here):
 - tuning via ``librosa.estimate_tuning``; ALL chroma downstream is tuning-corrected
   (``tuning=`` param) — 432 Hz tapes and detuned recordings must not smear key detection.
 - key via Krumhansl-Schmuckler profile correlation on tuning-corrected chroma; best + 2
-  alternates.
+  alternates, plus the best's parallel/relative keys when they come within a set margin.
 - sections via self-similarity novelty (Foote checkerboard kernel) on beat-synchronous
   chroma; files under 30 s degrade to a single section (§T1 short-file rule).
 - band sketch: 8 log-spaced bands 60 Hz-16 kHz, named ``"<lo>-<hi>"``.
@@ -97,7 +97,7 @@ def run_recon(pcm: Pcm) -> Recon:
     tuning = float(librosa.estimate_tuning(y=mono, sr=sr))
     tuning_offset_cents = tuning * 100.0
 
-    key, key_alternates = _key_estimates(mono, sr, tuning)
+    key, key_alternates, key_close = _key_estimates(mono, sr, tuning)
 
     chroma = librosa.feature.chroma_cqt(y=mono, sr=sr, tuning=tuning)
     sections = _estimate_sections(chroma, sr, beat_frames, pcm.duration_s)
@@ -112,6 +112,7 @@ def run_recon(pcm: Pcm) -> Recon:
         tuning_offset_cents=tuning_offset_cents,
         key=key,
         key_alternates=key_alternates,
+        key_close=key_close,
         sections=sections,
         band_energy_db=band_energy_db,
     )
@@ -229,26 +230,57 @@ def _meter_and_confidence(
 # --------------------------------------------------------------------------- #
 # Key: Krumhansl-Schmuckler on tuning-corrected chroma — global (whole-track) reading,
 # best + 2 alternates by correlation. Harmonic-percussive separated (drums/onsets would
-# otherwise leak broadband energy into every chroma bin and wash out the tonal profile)
-# and per-pitch MEDIAN rather than mean across frames — a per-frame-normalized mean lets a
-# long sustained chord dominate the profile as much as several shorter ones combined;
-# the median is far less sensitive to that duration skew.
+# otherwise leak broadband energy into every chroma bin and wash out the tonal profile),
+# log-compressed, then the per-pitch MEAN across frames: the duration-weighted pitch-class
+# distribution the Krumhansl-Kessler profiles are meant to be correlated with.
+#
+# This used to be the per-pitch median of the raw chroma. A median only keeps a pitch class
+# that sounds in more than half the frames, so in a chord loop it drops the third that
+# decides the mode (in Em Am B7 Em, G sounds in half the bars) and in a melody it drops
+# every note. On the synthetic 24-key benchmark in tests/test_key_benchmark.py the median
+# read 46 of 96 clips right: 19 parallel major/minor swaps (every minor loop with overtones
+# read as major) and 10 of 48 scale melodies.
+#
+# A plain mean of the raw chroma fixes the benchmark but lets the loudest notes (the bass,
+# usually) outweigh everything else: a minor loop with a raised leading tone (i iv V7 i)
+# then beats its parallel major by only 0.02-0.04 of correlation, and the sparse rendered
+# fixtures lose ground. Log compression, log(1 + gamma * x) with the usual gamma = 100
+# (Mueller, Fundamentals of Music Processing), evens that out: the same loops win by
+# 0.09-0.16, and on the 26 rendered fixtures (~/.orpheus_fixtures plus ci_sparse/ci_vocal)
+# the right seven-note collection comes out first in 23, as with the median.
+#
+# The relative major/minor call stays weak on real mixes (the written key comes first in
+# 14 of those 26). Temperley's profiles widen the parallel margin on the synthetic loops
+# but read the G major fixture ci_sparse as C major, so neither set wins outright and the
+# Krumhansl-Kessler profiles stay. Instead, the parallel and relative keys of the best
+# reading are returned in ``Recon.key_close`` when they come within KEY_CLOSE_MARGIN of it.
 # --------------------------------------------------------------------------- #
+
+KEY_CLOSE_MARGIN = 0.05
+_KEY_LOG_COMPRESSION = 100.0
 
 
 def _key_estimates(
     mono: np.ndarray, sr: int, tuning: float
-) -> tuple[KeyEstimate, list[KeyEstimate]]:
+) -> tuple[KeyEstimate, list[KeyEstimate], list[KeyEstimate]]:
+    """(best, next two, the best's parallel/relative keys that come within the margin)."""
     import librosa
 
     harmonic = librosa.effects.harmonic(mono)
     chroma = librosa.feature.chroma_cqt(y=harmonic, sr=sr, tuning=tuning, norm=None)
-    mean_chroma = np.median(chroma, axis=1)
+    peak = max(float(chroma.max()), _EPS)
+    return _rank_keys(np.log1p(_KEY_LOG_COMPRESSION * chroma / peak).mean(axis=1))
+
+
+def _rank_keys(
+    pitch_profile: np.ndarray,
+) -> tuple[KeyEstimate, list[KeyEstimate], list[KeyEstimate]]:
+    """Correlate a 12-bin pitch-class profile (index 0 = C) with all 24 rotated profiles."""
     candidates: list[tuple[float, str, str]] = []
     for mode_name, profile in (("major", _KS_MAJOR_PROFILE), ("minor", _KS_MINOR_PROFILE)):
         for root_idx in range(12):
             rotated = np.roll(profile, root_idx)
-            corr = _safe_corrcoef(mean_chroma, rotated)
+            corr = _safe_corrcoef(pitch_profile, rotated)
             candidates.append((corr, _PITCH_CLASSES[root_idx], mode_name))
     candidates.sort(key=lambda c: c[0], reverse=True)
 
@@ -256,7 +288,21 @@ def _key_estimates(
         corr, root, mode = c
         return KeyEstimate(root=root, mode=mode, confidence=float(min(1.0, max(0.0, corr))))
 
-    return to_estimate(candidates[0]), [to_estimate(c) for c in candidates[1:3]]
+    best_corr, best_root, best_mode = candidates[0]
+    neighbours = _parallel_and_relative(best_root, best_mode)
+    close = [
+        to_estimate(c)
+        for c in candidates[1:]
+        if (c[1], c[2]) in neighbours and best_corr - c[0] <= KEY_CLOSE_MARGIN
+    ]
+    return to_estimate(candidates[0]), [to_estimate(c) for c in candidates[1:3]], close
+
+
+def _parallel_and_relative(root: str, mode: str) -> set[tuple[str, str]]:
+    idx = _PITCH_CLASSES.index(root)
+    other = "minor" if mode == "major" else "major"
+    relative_idx = (idx + 9) % 12 if mode == "major" else (idx + 3) % 12
+    return {(root, other), (_PITCH_CLASSES[relative_idx], other)}
 
 
 def _safe_corrcoef(a: np.ndarray, b: np.ndarray) -> float:

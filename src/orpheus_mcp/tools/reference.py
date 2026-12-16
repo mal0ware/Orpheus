@@ -91,7 +91,7 @@ _RO = {"readOnlyHint": True}
 _DESTRUCTIVE = {"destructiveHint": True}
 
 _RECON_KIND = "recon"
-_RECON_SCHEMA_VERSION = 1
+_RECON_SCHEMA_VERSION = 2  # 2: key from the mean chroma, not the median
 
 _TIMELINE_KIND = "timeline"
 _TIMELINE_SCHEMA_VERSION = 1

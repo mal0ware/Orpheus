@@ -57,6 +57,14 @@ All local, on audio you own:
 It also reads your own project's MIDI for key, harmony and groove (`build_project_spec`,
 `analyze_harmony`, `analyze_groove`).
 
+The key from audio is a Krumhansl-Schmuckler profile match on the track's averaged chroma. It
+gets all 24 keys right on a synthetic benchmark of chord loops and scale melodies
+([`tests/test_key_benchmark.py`](tests/test_key_benchmark.py), 96 clips), but on real mixes the
+choice between a major key and its relative minor (G major and E minor) is weak: on 26 rendered
+test songs it names the right seven notes in 23 and the written key in 14. When the parallel or
+relative key scores within 0.05 of the best, `recon_reference` lists it in `key_close` with its
+own confidence; read the key as undecided between them.
+
 ### Stay in sync with the session
 
 - `get_project_timeline`: the open project's name, every tempo and time-signature change, all
@@ -163,7 +171,8 @@ under stdio.
 
 Covered through MCP, with checks on the measurement:
 
-- `recon_reference`: tempo (100, 120 and 140 BPM), beat and bar grid, key (C and B-flat major),
+- `recon_reference`: tempo (100, 120 and 140 BPM), beat and bar grid, key (C and B-flat major;
+  the 24-key benchmark runs on the estimator directly, without the server),
   loudness, and a section
   boundary within a second of the change.
 - `analyze_reference`: recon and chords questions, a region, and the timeline, `sound_at` and
