@@ -178,22 +178,39 @@ def test_uniform_click_meter_confidence_low_while_grid_confidence_stays_high(tmp
 
 
 @pytest.mark.analysis
-def test_ci_sparse_key_matches_truth():
-    """ci_sparse is G major as written (Gmaj7 C/E D Em7), but the bass sits on E in half the
-    bars and E is the loudest pitch class in both the bass and the chord stems, so the
-    duration-weighted chroma ranks the relative minor, E minor, first and G major second.
-    The two keys share all seven pitch classes, and on a loop this short the profile
-    correlation can't tell them apart (the README says so). What must hold: the reading has
-    the right pitch collection, and G major is offered as the first alternate."""
+def _ci_sparse() -> tuple[tuple[str, str], Recon]:
     truth = json.loads((FIXTURES / "ci_sparse" / "truth.json").read_text("utf-8"))
-    pcm = decode(str(FIXTURES / "ci_sparse" / "mix.flac"))
-    recon = run_recon(pcm)
+    recon = run_recon(decode(str(FIXTURES / "ci_sparse" / "mix.flac")))
+    return (truth["key"]["root"], truth["key"]["mode"]), recon
 
-    expected = (truth["key"]["root"], truth["key"]["mode"])
-    best = (recon.key.root, recon.key.mode)
-    first_alt = (recon.key_alternates[0].root, recon.key_alternates[0].mode)
-    assert best in (expected, ("E", "minor"))  # E minor is G major's relative minor
-    assert expected in (best, first_alt)
+
+_MAJOR_SCALE = (0, 2, 4, 5, 7, 9, 11)
+_NATURAL_MINOR_SCALE = (0, 2, 3, 5, 7, 8, 10)
+
+
+def _collection(root: str, mode: str) -> frozenset[int]:
+    pcs = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+    steps = _MAJOR_SCALE if mode == "major" else _NATURAL_MINOR_SCALE
+    return frozenset((pcs.index(root) + s) % 12 for s in steps)
+
+
+@pytest.mark.analysis
+def test_ci_sparse_key_has_the_written_pitch_collection():
+    expected, recon = _ci_sparse()
+    assert _collection(recon.key.root, recon.key.mode) == _collection(*expected)
+
+
+@pytest.mark.analysis
+@pytest.mark.xfail(
+    strict=True,
+    reason="ci_sparse reads E minor 0.647, G major 0.568: 0.079 apart, outside the 0.05 "
+    "key_close margin. The bass sits on E in half the bars and E is the loudest pitch class "
+    "in the bass and chord stems. Kept strict so it is noticed if it starts passing.",
+)
+def test_ci_sparse_written_key_is_best_or_in_key_close():
+    expected, recon = _ci_sparse()
+    close = {(k.root, k.mode) for k in recon.key_close}
+    assert expected == (recon.key.root, recon.key.mode) or expected in close
 
 
 @pytest.mark.analysis

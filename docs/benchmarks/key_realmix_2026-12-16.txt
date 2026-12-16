@@ -1,0 +1,32 @@
+key_realmix.py, 2026-12-16, librosa 0.11.0, KEY_CLOSE_MARGIN 0.05
+
+cinematic_dense     C major | median: = C major 0.86 close[-] | current: = C major 0.95 close[-]
+cinematic_medium    C major | median: = C major 0.79 close[-] | current: = C major 0.91 close[-]
+cinematic_sparse    C major | median: = C major 0.69 close[-] | current: = C major 0.87 close[-]
+classical_dense     C major | median: = C major 0.90 close[-] | current: = C major 0.98 close[-]
+classical_medium    C major | median: = C major 0.76 close[-] | current: = C major 0.94 close[-]
+classical_sparse    C major | median: = C major 0.64 close[-] | current: = C major 0.94 close[-]
+hiphop_dense        A minor | median:   C major 0.52 close[-] | current:   C major 0.73 close[-]
+hiphop_medium       A minor | median:   C major 0.69 close[-] | current: ~ C major 0.77 close[Amin]
+hiphop_sparse       A minor | median:   C major 0.43 close[-] | current: = A minor 0.48 close[Cmaj]
+house_dense         A minor | median:   C major 0.68 close[-] | current:   C major 0.81 close[-]
+house_medium        A minor | median:   C major 0.76 close[-] | current:   C major 0.86 close[-]
+house_sparse        A minor | median:   C major 0.75 close[-] | current:   C major 0.81 close[-]
+jazz_dense          C major | median: = C major 0.62 close[-] | current: = C major 0.76 close[-]
+jazz_medium         C major | median: = C major 0.61 close[Gmaj] | current: = C major 0.78 close[-]
+jazz_sparse         C major | median: = C major 0.58 close[-] | current: = C major 0.61 close[Amin]
+lofi_dense          D minor | median:   G major 0.59 close[Cmaj] | current:   G major 0.70 close[Cmaj]
+lofi_medium         D minor | median:   C major 0.61 close[Gmaj] | current:   G major 0.68 close[Cmaj]
+lofi_sparse         D minor | median: = D minor 0.51 close[-] | current: ~ D major 0.62 close[Dmin,Gmaj]
+pop_dense           G major | median: ~ D major 0.53 close[Gmaj] | current: = G major 0.70 close[Emin]
+pop_medium          G major | median: = G major 0.74 close[Dmaj] | current: = G major 0.89 close[-]
+pop_sparse          G major | median: = G major 0.47 close[-] | current:   E minor 0.65 close[-]
+rock_dense          E minor | median: = E minor 0.78 close[-] | current: = E minor 0.76 close[Gmaj]
+rock_medium         E minor | median: = E minor 0.78 close[-] | current: ~ G major 0.83 close[Emin]
+rock_sparse         E minor | median: = E minor 0.59 close[Gmaj] | current: = E minor 0.69 close[Gmaj]
+ci_sparse           G major | median: = G major 0.47 close[-] | current:   E minor 0.65 close[-]
+ci_vocal            G major | median:   E minor 0.61 close[-] | current:   E minor 0.61 close[-]
+
+26 songs. '=' written key first, '~' written key in key_close.
+median   written key first 16/26, right seven notes first 23/26, written key first or in key_close 17/26
+current  written key first 14/26, right seven notes first 23/26, written key first or in key_close 17/26

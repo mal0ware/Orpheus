@@ -165,6 +165,56 @@ def test_a_profile_between_parallel_keys_returns_both():
     parallel = [k for k in close if (k.root, k.mode) == ("E", other)]
     assert parallel
     assert 0.0 <= best.confidence - parallel[0].confidence <= KEY_CLOSE_MARGIN
-    # Only the parallel and the relative key can ever be listed.
+    # Only the four neighbour keys can ever be listed.
     relative = ("G", "major") if best.mode == "minor" else ("C#", "minor")
-    assert {(k.root, k.mode) for k in close} <= {("E", other), relative}
+    neighbours = {("E", other), relative, ("B", best.mode), ("A", best.mode)}
+    assert {(k.root, k.mode) for k in close} <= neighbours
+
+
+def test_a_profile_between_a_key_and_its_dominant_returns_both():
+    """Halfway between C major and G major (one sharp apart, the commonest fifth confusion
+    on real tracks): whichever wins, the other comes back in key_close."""
+    from orpheus_mcp.analysis.recon import _KS_MAJOR_PROFILE, KEY_CLOSE_MARGIN, _rank_keys
+
+    halfway = _KS_MAJOR_PROFILE + np.roll(_KS_MAJOR_PROFILE, PITCH_CLASSES.index("G"))
+    best, _, close = _rank_keys(halfway)
+    assert (best.root, best.mode) in {("C", "major"), ("G", "major")}
+    other = "G" if best.root == "C" else "C"
+    fifth = [k for k in close if (k.root, k.mode) == (other, "major")]
+    assert fifth
+    assert 0.0 <= best.confidence - fifth[0].confidence <= KEY_CLOSE_MARGIN
+
+
+def test_modulation_up_a_fifth_halfway_through():
+    """The harder case: two passes of the loop in one key, then two a fifth up (C major to
+    G major, A minor to E minor), 16 s each side. There is no single right answer, so this
+    scores what the global reading does with it. When written: the best reading was one of
+    the two keys in 48/48 clips and the other key was among the two alternates in 36/48, but
+    it was never close enough (0.05) to land in key_close. One global key can't describe a
+    modulating track, and this test records how far short it falls."""
+    librosa = pytest.importorskip("librosa")
+    from orpheus_mcp.analysis.recon import _key_estimates
+
+    one_of_two = other_in_alternates = other_in_close = 0
+    for timbre in ("pure", "rich"):
+        for mode in ("major", "minor"):
+            for tonic in range(12):
+                first = chord_loop(tonic, mode, timbre)
+                second = chord_loop((tonic + 7) % 12, mode, timbre)
+                y = np.concatenate([first, first, second, second]).astype(np.float32)
+                tuning = float(librosa.estimate_tuning(y=y, sr=SR))
+                best, alternates, close = _key_estimates(y, SR, tuning)
+                keys = {(PITCH_CLASSES[tonic], mode), (PITCH_CLASSES[(tonic + 7) % 12], mode)}
+                top = (best.root, best.mode)
+                if top not in keys:
+                    continue
+                one_of_two += 1
+                (other,) = keys - {top}
+                other_in_alternates += other in {(k.root, k.mode) for k in alternates}
+                other_in_close += other in {(k.root, k.mode) for k in close}
+    print(
+        f"\nmodulation: best one of the two keys {one_of_two}/48, other key in alternates "
+        f"{other_in_alternates}/48, in key_close {other_in_close}/48"
+    )
+    assert one_of_two >= 44
+    assert other_in_alternates >= 28

@@ -252,8 +252,9 @@ def _meter_and_confidence(
 # The relative major/minor call stays weak on real mixes (the written key comes first in
 # 14 of those 26). Temperley's profiles widen the parallel margin on the synthetic loops
 # but read the G major fixture ci_sparse as C major, so neither set wins outright and the
-# Krumhansl-Kessler profiles stay. Instead, the parallel and relative keys of the best
-# reading are returned in ``Recon.key_close`` when they come within KEY_CLOSE_MARGIN of it.
+# Krumhansl-Kessler profiles stay. Instead, the best reading's parallel, relative, dominant
+# and subdominant keys are returned in ``Recon.key_close`` when they come within
+# KEY_CLOSE_MARGIN of it. Consumers should read key_close as part of the answer.
 # --------------------------------------------------------------------------- #
 
 KEY_CLOSE_MARGIN = 0.05
@@ -263,7 +264,7 @@ _KEY_LOG_COMPRESSION = 100.0
 def _key_estimates(
     mono: np.ndarray, sr: int, tuning: float
 ) -> tuple[KeyEstimate, list[KeyEstimate], list[KeyEstimate]]:
-    """(best, next two, the best's parallel/relative keys that come within the margin)."""
+    """(best, next two, the best's neighbour keys that come within the margin)."""
     import librosa
 
     harmonic = librosa.effects.harmonic(mono)
@@ -289,7 +290,7 @@ def _rank_keys(
         return KeyEstimate(root=root, mode=mode, confidence=float(min(1.0, max(0.0, corr))))
 
     best_corr, best_root, best_mode = candidates[0]
-    neighbours = _parallel_and_relative(best_root, best_mode)
+    neighbours = _neighbour_keys(best_root, best_mode)
     close = [
         to_estimate(c)
         for c in candidates[1:]
@@ -298,11 +299,19 @@ def _rank_keys(
     return to_estimate(candidates[0]), [to_estimate(c) for c in candidates[1:3]], close
 
 
-def _parallel_and_relative(root: str, mode: str) -> set[tuple[str, str]]:
+def _neighbour_keys(root: str, mode: str) -> set[tuple[str, str]]:
+    """The keys a profile match most often confuses with ``root`` ``mode``: the parallel
+    (E minor / E major), the relative (E minor / G major), and the dominant and subdominant
+    in the same mode (E minor / B minor, A minor), which differ by one sharp or flat."""
     idx = _PITCH_CLASSES.index(root)
     other = "minor" if mode == "major" else "major"
     relative_idx = (idx + 9) % 12 if mode == "major" else (idx + 3) % 12
-    return {(root, other), (_PITCH_CLASSES[relative_idx], other)}
+    return {
+        (root, other),
+        (_PITCH_CLASSES[relative_idx], other),
+        (_PITCH_CLASSES[(idx + 7) % 12], mode),
+        (_PITCH_CLASSES[(idx + 5) % 12], mode),
+    }
 
 
 def _safe_corrcoef(a: np.ndarray, b: np.ndarray) -> float:

@@ -165,9 +165,10 @@ class Recon(BaseModel):
     tuning_offset_cents: float
     key: KeyEstimate
     key_alternates: list[KeyEstimate]
-    # The parallel (E minor / E major) and relative (E minor / G major) keys of ``key``
-    # whose correlation is within ``analysis.recon.KEY_CLOSE_MARGIN`` of it: the calls the
-    # estimator can't make reliably from a short loop. Empty when the best stands clear.
+    # The parallel (E minor / E major), relative (E minor / G major), dominant (B minor) and
+    # subdominant (A minor) keys of ``key`` whose correlation is within
+    # ``analysis.recon.KEY_CLOSE_MARGIN`` of it: calls the estimator can't make reliably.
+    # Read it as part of the answer. Empty when the best stands clear.
     key_close: list[KeyEstimate] = []
     sections: list[Window]
     band_energy_db: dict[str, float]

@@ -57,13 +57,19 @@ All local, on audio you own:
 It also reads your own project's MIDI for key, harmony and groove (`build_project_spec`,
 `analyze_harmony`, `analyze_groove`).
 
-The key from audio is a Krumhansl-Schmuckler profile match on the track's averaged chroma. It
-gets all 24 keys right on a synthetic benchmark of chord loops and scale melodies
-([`tests/test_key_benchmark.py`](tests/test_key_benchmark.py), 96 clips), but on real mixes the
-choice between a major key and its relative minor (G major and E minor) is weak: on 26 rendered
-test songs it names the right seven notes in 23 and the written key in 14. When the parallel or
-relative key scores within 0.05 of the best, `recon_reference` lists it in `key_close` with its
-own confidence; read the key as undecided between them.
+The key from audio is a Krumhansl-Schmuckler profile match on the track's averaged chroma, and
+on real mixes it is a rough guess. On 26 rendered test songs it puts the written key first in
+14 (the previous estimator managed 16) and the right seven notes first in 23; most misses are a
+major key read as its relative minor or back (G major and E minor).
+[`scripts/key_realmix.py`](scripts/key_realmix.py) reproduces those numbers, and
+[`docs/benchmarks/key_realmix_2026-12-16.txt`](docs/benchmarks/key_realmix_2026-12-16.txt) has
+the song-by-song results. Treat `key_close` as part of the answer: `recon_reference` lists the
+parallel, relative, dominant and subdominant keys there, each with its own confidence, when
+they score within 0.05 of the best, and then the key is undecided between them. With
+`key_close` counted, the written key is covered in 17 of the 26. A synthetic benchmark of the
+24 keys as chord loops and scale melodies
+([`tests/test_key_benchmark.py`](tests/test_key_benchmark.py)) is where the previous
+estimator's major/minor swaps showed up, and a track that modulates gets one global key.
 
 ### Stay in sync with the session
 
