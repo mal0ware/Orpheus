@@ -89,6 +89,15 @@ class TrackSpec(BaseModel):
     solo: bool = False
     fx_chain: list[FXSpec] = Field(default_factory=list)
     notes: list[Note] = Field(default_factory=list)
+    index: int | None = Field(default=None, description="1-based place in REAPER's track list.")
+    num_items: int | None = Field(default=None, description="Media items (audio and MIDI).")
+
+
+def fx_chain_from_bridge(row: dict) -> list[FXSpec]:
+    """A bridge ``list_tracks`` row's FX names as FXSpecs. The bridge's JSON encoder sends an
+    empty Lua table as ``{}``, and an older bridge sends no ``fx`` at all: both are no FX."""
+    names = row.get("fx") or []
+    return [FXSpec(name=str(n)) for n in names] if isinstance(names, list) else []
 
 
 class Section(BaseModel):

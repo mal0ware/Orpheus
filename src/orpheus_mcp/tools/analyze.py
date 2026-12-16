@@ -19,6 +19,7 @@ from orpheus_mcp.models import (
     MusicReport,
     Note,
     TrackSpec,
+    fx_chain_from_bridge,
 )
 
 _RO = {"readOnlyHint": True}
@@ -55,7 +56,10 @@ def _read_tracks(bridge: BridgeClient) -> list[TrackSpec]:
                 pan=row.get("pan", 0.0),
                 mute=bool(row.get("mute")),
                 solo=bool(row.get("solo")),
+                fx_chain=fx_chain_from_bridge(row),
                 notes=notes,
+                index=row.get("index"),
+                num_items=row.get("num_items"),
             )
         )
     return tracks

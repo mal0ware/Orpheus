@@ -375,6 +375,12 @@ HANDLERS.list_tracks = function(_)
     local pan = reaper.GetMediaTrackInfo_Value(tr, "D_PAN")
     -- D_VOL is a linear gain; the model wants dB. 0 gain -> -inf, clamp to -150.
     local vol_db = (vol > 0) and (20.0 * math.log(vol, 10)) or -150.0
+    -- the track's FX chain by name, in order (instruments too: they live in the same chain)
+    local fx = {}
+    for f = 0, reaper.TrackFX_GetCount(tr) - 1 do
+      local _, fx_name = reaper.TrackFX_GetFXName(tr, f, "")
+      fx[#fx + 1] = fx_name or ""
+    end
     out[#out + 1] = {
       index = i + 1,
       guid = reaper.GetTrackGUID(tr),
@@ -384,6 +390,7 @@ HANDLERS.list_tracks = function(_)
       mute = reaper.GetMediaTrackInfo_Value(tr, "B_MUTE") == 1,
       solo = reaper.GetMediaTrackInfo_Value(tr, "I_SOLO") ~= 0,
       num_items = reaper.CountTrackMediaItems(tr),
+      fx = fx,
     }
   end
   return out

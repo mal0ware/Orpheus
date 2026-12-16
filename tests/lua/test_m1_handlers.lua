@@ -169,6 +169,11 @@ reaper = {
   end,
   TrackFX_SetNamedConfigParm = function() return true end,
   TrackFX_SetParamNormalized = function() return true end,
+  TrackFX_GetCount = function(tr) return #(tr.fx or {}) end,
+  TrackFX_GetFXName = function(tr, i, _buf)
+    local n = (tr.fx or {})[i + 1]
+    return n ~= nil, n or ""
+  end,
 
   -- (proj, isrgn, pos, rgnend, name, wantidx, color) -> marker index.
   AddProjectMarker2 = function(_, _, pos, _, _, wantidx)
@@ -335,6 +340,12 @@ do
   eq(first.result.already_present, false, "first add_instrument not already present")
   local second = call("add_instrument", { track = kguid, kind = "named", name = "ReaSynth" })
   eq(second.result.already_present, true, "second add_instrument already present")
+  -- list_tracks names each track's FX chain (an empty chain is an empty table)
+  local listed = {}
+  for _, row in ipairs(call("list_tracks").result) do listed[row.name] = row end
+  eq(#listed["Keys"].fx, 1, "list_tracks: Keys has one FX")
+  eq(listed["Keys"].fx[1], "ReaSynth", "list_tracks names the instrument")
+  eq(#listed["Bass"].fx, 0, "list_tracks: a track with no FX lists none")
 end
 
 -- 12. add_marker places a named marker and returns {name, bar, index}

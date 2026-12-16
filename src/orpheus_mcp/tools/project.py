@@ -5,7 +5,13 @@ from __future__ import annotations
 from fastmcp import FastMCP
 
 from orpheus_mcp.bridge import BridgeClient
-from orpheus_mcp.models import Note, ProjectChanges, ProjectTimeline, TrackSpec
+from orpheus_mcp.models import (
+    Note,
+    ProjectChanges,
+    ProjectTimeline,
+    TrackSpec,
+    fx_chain_from_bridge,
+)
 
 _RO = {"readOnlyHint": True}
 _DESTRUCTIVE = {"destructiveHint": True}
@@ -27,7 +33,9 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG
 
     @mcp.tool(annotations=_RO)
     def list_tracks() -> list[TrackSpec]:
-        """The typed track tree: name, vol/pan, mute/solo, FX-chain names, item count."""
+        """The typed track tree, in REAPER's order: index, name, vol/pan, mute/solo, FX-chain
+        names (instruments included) and item count. ``notes`` stays empty here: read a
+        track's MIDI with get_track_midi."""
         rows = BridgeClient().call("list_tracks") or []
         return [
             TrackSpec(
@@ -37,6 +45,9 @@ def register(mcp: FastMCP, *, include_stubs: bool = False) -> None:  # noqa: ARG
                 pan=row.get("pan", 0.0),
                 mute=bool(row.get("mute")),
                 solo=bool(row.get("solo")),
+                fx_chain=fx_chain_from_bridge(row),
+                index=row.get("index"),
+                num_items=row.get("num_items"),
             )
             for row in rows
         ]
