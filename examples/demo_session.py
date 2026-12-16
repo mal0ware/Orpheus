@@ -167,6 +167,7 @@ def server_env(workdir: Path) -> dict[str, str]:
         "ORPHEUS_REAPER_RESOURCE_DIR": str(dirs["reaper_resource"]),
         "ORPHEUS_YUE2_DIR": str(dirs["yue2"]),
         "ORPHEUS_SKETCH_DIR": str(dirs["sketches"]),
+        "FASTMCP_CHECK_FOR_UPDATES": "off",  # FastMCP's start-up banner asks PyPI otherwise
     })
     return env
 

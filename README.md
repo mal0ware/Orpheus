@@ -23,7 +23,7 @@ It's built for one songwriter-producer working in REAPER, with lyrics in Google 
 
 > **Status (2026-10-27; counts re-checked 2026-12-16):** early, pre-alpha, not on PyPI yet. It has 80
 > tools in the default profile (fewer on a base install without the `[analysis]` extra; 83 with YuE2
-> switched on), 1548 passing Python tests and 758 Lua checks in 10 suites (ruff and mypy clean). Much of it was used for real
+> switched on), 1581 passing Python tests and 758 Lua checks in 10 suites (ruff and mypy clean). Much of it was used for real
 > in July on REAPER 7.78 with a song the owner owns; the rest is tested against a behavioural fake
 > of REAPER. [What works today](#what-works-today) says which is which. Change reports,
 > meter-aware bars and the bridge's automatic start were checked live on REAPER 7.83 on 10-25;
@@ -150,6 +150,34 @@ test tone, and the fake's plug-ins show no values. Their param names are made up
 takes them from the recipe file (`with_fx_param_names` in the fake), so the recipes' check of each
 param's name never sees what a real plug-in reports. So the check covers the server, the protocol
 and what each tool writes; whether it sounds right still takes a run in real REAPER.
+
+[`tests/test_e2e_analysis.py`](tests/test_e2e_analysis.py) does the same for the tools that
+listen, over the same stdio connection. It writes its own audio to a temp folder (click tracks, a
+chord loop, a piece that changes key and tempo halfway, a section repeated with a layer added,
+sine tones, a sung verse with a drum stem) and checks each answer against what it generated. The
+server runs on the CPU with an empty model cache.
+
+Covered through MCP, with checks on the measurement:
+
+- `recon_reference`: tempo (120 and 140 BPM), beat and bar grid, key, loudness, and a section
+  boundary within a second of the change.
+- `analyze_reference`: recon and chords questions, a region, and the timeline, `sound_at` and
+  `lyric_navigate` questions answering at T1 and naming what is missing.
+- `characterize`: a sine's centroid and band, crest and loudness, a region crop, mono and wide
+  stereo.
+- `compare_sections`: a 2 kHz layer found in its band and from 4 s in; an unchanged repeat
+  measures the same.
+- `verify_stem`: silence honesty passes a clean stem and fails a noisy one.
+- `fit_lyrics`, `arrange_lead_sheet`, and `align_vocal_take` (pYIN on the server) and
+  `align_stem_take` on the bars `arrange_lead_sheet` laid out.
+
+Checked only for a clean, actionable error, because they need a model this run doesn't have:
+`instrument_timeline` (the PANNs checkpoint, `orpheus-mcp fetch-models`), `separate_region`
+(the isolated separator env), `transcribe_lyrics` and `locate_lyric` (the tagger, a separator
+and faster-whisper). `instrument_timeline` with the real checkpoint on the CPU is a `desktop`
+test. Still needing real audio or a GPU: separation quality and its gates, lyric transcription
+and `locate_lyric` matches, the BTC chord model, and recon on music that changes tempo (recon
+reports one tempo per file, the first section's).
 
 ## How a song gets made
 
