@@ -114,8 +114,37 @@ def main() -> None:
         print(f"✓ fetch-models complete ({len(results)} registry entries).")
         return
 
+    _move_stdin_off_the_std_handle()
     mcp.run()
 
 
-if __name__ == "__main__":
-    main()
+def _move_stdin_off_the_std_handle() -> None:
+    """On Windows, give the MCP transport its own copy of stdin and point the process's
+    standard input at NUL.
+
+    The stdio transport reads requests in a worker thread, which keeps a synchronous read
+    pending on the stdin pipe for as long as the server runs. A native library loaded while
+    that read is pending can hang forever: its runtime start-up asks Windows about the
+    standard handles (scipy's Fortran BLAS does, the first time a tool imports
+    ``scipy.linalg``), and that question waits for the pending read to finish. Before this,
+    the first analysis tool called over stdio on Windows never answered. The transport keeps
+    reading the same pipe through the duplicate; only the standard handle changes. Other
+    platforms are left as they are.
+    """
+    import sys
+
+    if sys.platform == "win32" and sys.stdin is not None:
+        import ctypes
+        import msvcrt
+
+        try:
+            fd = sys.stdin.fileno()
+        except (OSError, ValueError):
+            return  # no real stdin (an embedded interpreter): nothing to move
+        requests = os.dup(fd)
+        sys.stdin = open(requests, encoding="utf-8", errors="replace", closefd=True)  # noqa: SIM115
+        nul = os.open(os.devnull, os.O_RDONLY)
+        os.dup2(nul, fd)
+        os.close(nul)
+        std_input_handle = -10
+        ctypes.windll.kernel32.SetStdHandle(std_input_handle, msvcrt.get_osfhandle(fd))
